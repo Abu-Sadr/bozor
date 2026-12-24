@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
+import { NumberInput } from '../../components/NumberInput';
 import { IconCoins, IconScale, IconShieldCheck, IconStorefront } from '../../components/Icons';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
 import { forecastMnaImpact } from '../../engine/mna';
@@ -403,13 +404,12 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                 <div className="p-3.5 rounded-xl bg-surfaceAlt border border-border space-y-3 text-xs">
                   <label className="block">
                     {t.drawer_buyout_price} ({t.game_firm_cash}: {formatUzsCompact(myFirm?.cash ?? 0, lang)})
-                    <input
-                      type="number"
+                    <NumberInput
                       min={1_000_000}
                       max={Math.max(1_000_000, myFirm?.cash ?? 1_000_000)}
                       step={1_000_000}
                       value={buyoutPrice}
-                      onChange={(e) => setBuyoutPrice(Number(e.target.value))}
+                      onValueChange={setBuyoutPrice}
                       className="w-full mt-1 min-h-[45px] px-3 rounded-xl border border-border bg-surface text-sm"
                     />
                   </label>
@@ -447,12 +447,11 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                 <div className="p-3.5 rounded-xl bg-surfaceAlt border border-border space-y-3 text-xs">
                   <label className="block">
                     {t.drawer_mud_amount} ({t.game_wallet_nominal}: {formatUzsCompact(me.personalCash, lang)})
-                    <input
-                      type="number"
+                    <NumberInput
                       min={500_000}
                       step={100_000}
                       value={mudAmount}
-                      onChange={(e) => setMudAmount(Number(e.target.value))}
+                      onValueChange={setMudAmount}
                       className="w-full mt-1 min-h-[45px] px-3 rounded-xl border border-border bg-surface text-sm"
                     />
                   </label>

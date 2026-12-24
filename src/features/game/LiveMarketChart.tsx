@@ -33,13 +33,14 @@ function percentageChange(current: number, previous: number): string {
 
 export const LiveMarketChart: React.FC<LiveMarketChartProps> = ({ ticks, lang }) => {
   const { t } = useTranslation();
-  const previous = ticks.length > 1 ? ticks[ticks.length - 2] : null;
+  // Сравниваем с началом раунда: соседние точки почти всегда одинаковы.
+  const previous = ticks.length > 1 ? ticks[0] : null;
   const current = ticks[ticks.length - 1];
   const demandChange = previous && current
     ? current.demand - previous.demand
     : 0;
   const priceChange = previous && current
-    ? current.averagePrice - previous.averagePrice
+    ? current.ownPrice - previous.ownPrice
     : 0;
 
   return (
@@ -65,7 +66,7 @@ export const LiveMarketChart: React.FC<LiveMarketChartProps> = ({ ticks, lang })
       ) : (
         <div className="h-56 w-full min-w-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-            <LineChart data={ticks} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}>
+            <LineChart data={ticks} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
               <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
               <XAxis
                 dataKey="timestamp"
@@ -88,7 +89,7 @@ export const LiveMarketChart: React.FC<LiveMarketChartProps> = ({ ticks, lang })
               <YAxis
                 yAxisId="price"
                 orientation="right"
-                width={54}
+                width={72}
                 tickFormatter={(value: number) => formatUzsCompact(value, lang)}
                 tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }}
                 axisLine={false}

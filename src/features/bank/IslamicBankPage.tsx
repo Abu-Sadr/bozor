@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { NumberInput } from '../../components/NumberInput';
 import { IconCoins, IconShieldCheck } from '../../components/Icons';
 import { getEffectiveCityIndustry } from '../../data/industries';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
@@ -263,7 +264,7 @@ export const IslamicBankPage: React.FC = () => {
             <p className="text-xs text-textSecondary">{t.bank_rahn_desc}</p>
             <label className="block text-xs font-medium text-textSecondary">
               {t.bank_rahn_units} ({t.game_inventory}: {myFirm?.inventory ?? 0})
-              <input type="number" min={1} max={Math.max(1, myFirm?.inventory ?? 1)} value={rahnUnits} onChange={(e) => setRahnUnits(Number(e.target.value))} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm" />
+              <NumberInput min={1} max={Math.max(1, myFirm?.inventory ?? 1)} value={rahnUnits} onValueChange={setRahnUnits} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm" />
             </label>
             <div className="p-3 rounded-xl bg-surfaceAlt border border-border text-xs flex justify-between">
               <span>{t.bank_rahn_value}:</span>

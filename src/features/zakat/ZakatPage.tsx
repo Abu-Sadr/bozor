@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { NumberInput } from '../../components/NumberInput';
 import { IconCoins, IconShieldCheck } from '../../components/Icons';
 import { getEffectiveCityIndustry } from '../../data/industries';
 import { formatUzs } from '../../engine/format';
@@ -72,61 +73,55 @@ export const ZakatPage: React.FC = () => {
       <div className="bg-surface border border-border rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <label className="block text-textSecondary">
           {t.zakat_biz_cash}
-          <input
-            type="number"
+          <NumberInput
             min={0}
             value={bizCash}
-            onChange={(e) => setBizCash(Number(e.target.value))}
+            onValueChange={setBizCash}
             className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
           />
         </label>
         <label className="block text-textSecondary">
           {t.zakat_inv_val}
-          <input
-            type="number"
+          <NumberInput
             min={0}
             value={invVal}
-            onChange={(e) => setInvVal(Number(e.target.value))}
+            onValueChange={setInvVal}
             className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
           />
         </label>
         <label className="block text-textSecondary">
           {t.zakat_personal_cash}
-          <input
-            type="number"
+          <NumberInput
             min={0}
             value={personalCash}
-            onChange={(e) => setPersonalCash(Number(e.target.value))}
+            onValueChange={setPersonalCash}
             className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
           />
         </label>
         <label className="block text-textSecondary">
           {t.zakat_mudaraba}
-          <input
-            type="number"
+          <NumberInput
             min={0}
             value={mudarabaBal}
-            onChange={(e) => setMudarabaBal(Number(e.target.value))}
+            onValueChange={setMudarabaBal}
             className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
           />
         </label>
         <label className="block text-textSecondary">
           {t.zakat_payables}
-          <input
-            type="number"
+          <NumberInput
             min={0}
             value={payables}
-            onChange={(e) => setPayables(Number(e.target.value))}
+            onValueChange={setPayables}
             className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
           />
         </label>
         <label className="block text-textSecondary">
           {t.zakat_nisab}
-          <input
-            type="number"
+          <NumberInput
             min={1}
             value={nisab}
-            onChange={(e) => setNisab(Number(e.target.value))}
+            onValueChange={setNisab}
             className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
           />
         </label>

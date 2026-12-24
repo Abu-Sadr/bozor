@@ -171,7 +171,7 @@ export const TeacherPage: React.FC = () => {
               <tr key={rep.round}>
                 <td className="py-2.5 pr-3 font-bold">#{rep.round}</td>
                 <td className="py-2.5 pr-3">{formatUzsCompact(rep.macro.gdp, lang)}</td>
-                <td className="py-2.5 pr-3">{rep.macro.priceIndex}</td>
+                <td className="py-2.5 pr-3">{rep.macro.priceIndex.toFixed(2)}</td>
                 <td className="py-2.5 pr-3">{rep.macro.giniWealth}</td>
                 <td className="py-2.5 pr-3">{rep.macro.hhi}</td>
                 <td className="py-2.5 pr-3">{formatUzsCompact(rep.macro.treasuryBalance, lang)}</td>

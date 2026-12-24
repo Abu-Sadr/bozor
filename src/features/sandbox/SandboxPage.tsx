@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
+import { NumberInput } from '../../components/NumberInput';
 import { IconChartBar, IconDomeBuilding } from '../../components/Icons';
 import { CITY_LIST } from '../../data/cities';
 import {
@@ -52,7 +53,7 @@ export const SandboxPage: React.FC = () => {
 
   const [toast, setToast] = useState(false);
 
-  const canApplyToTurn = Boolean(gameState && gameState.phase === 'business');
+  const canApplyToTurn = Boolean(gameState && (gameState.phase === 'business' || gameState.phase === 'consumer'));
 
   const be = useMemo(
     () =>
@@ -561,37 +562,33 @@ export const SandboxPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <label className="text-xs font-medium text-textSecondary">
                     {t.sb_exam_principal}
-                    <input
-                      type="number"
+                    <NumberInput
                       value={examPrincipal}
-                      onChange={(e) => setExamPrincipal(Number(e.target.value))}
+                      onValueChange={setExamPrincipal}
                       className="w-full mt-1 min-h-[44px] px-3 rounded-lg border border-border bg-surfaceAlt text-sm text-textPrimary"
                     />
                   </label>
                   <label className="text-xs font-medium text-textSecondary">
                     {t.sb_exam_rate}
-                    <input
-                      type="number"
+                    <NumberInput
                       value={examRate}
-                      onChange={(e) => setExamRate(Number(e.target.value))}
+                      onValueChange={setExamRate}
                       className="w-full mt-1 min-h-[44px] px-3 rounded-lg border border-border bg-surfaceAlt text-sm text-textPrimary"
                     />
                   </label>
                   <label className="text-xs font-medium text-textSecondary">
                     {t.sb_exam_freq}
-                    <input
-                      type="number"
+                    <NumberInput
                       value={examFreq}
-                      onChange={(e) => setExamFreq(Number(e.target.value))}
+                      onValueChange={setExamFreq}
                       className="w-full mt-1 min-h-[44px] px-3 rounded-lg border border-border bg-surfaceAlt text-sm text-textPrimary"
                     />
                   </label>
                   <label className="text-xs font-medium text-textSecondary">
                     {t.sb_exam_years}
-                    <input
-                      type="number"
+                    <NumberInput
                       value={examYears}
-                      onChange={(e) => setExamYears(Number(e.target.value))}
+                      onValueChange={setExamYears}
                       className="w-full mt-1 min-h-[44px] px-3 rounded-lg border border-border bg-surfaceAlt text-sm text-textPrimary"
                     />
                   </label>

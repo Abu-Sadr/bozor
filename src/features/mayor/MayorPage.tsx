@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { NumberInput } from '../../components/NumberInput';
 import { IconScale } from '../../components/Icons';
 import { createDefaultPolicy } from '../../engine/bots';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
@@ -156,11 +157,11 @@ export const MayorPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block">
                 {t.bank_mur_markup}
-                <input type="number" min={0} max={2_000} step={50} value={murMarkup} onChange={(e) => setMurMarkup(Number(e.target.value))} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt" />
+                <NumberInput min={0} max={2_000} step={50} value={murMarkup} onValueChange={setMurMarkup} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt" />
               </label>
               <label className="block">
                 {t.bank_tab_mudaraba} (Bank %)
-                <input type="number" min={10} max={70} step={5} value={mudBankPct} onChange={(e) => setMudBankPct(Number(e.target.value))} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt" />
+                <NumberInput min={10} max={70} step={5} value={mudBankPct} onValueChange={setMudBankPct} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt" />
               </label>
             </div>
 
@@ -197,7 +198,7 @@ export const MayorPage: React.FC = () => {
               {rep.conflictFirmId && <div className="text-warning">{t.mayor_conflict_notice}</div>}
               <div className="grid grid-cols-3 gap-2 pt-1">
                 <div>{t.game_macro_gdp}: {formatUzsCompact(rep.gdpBefore, lang)} → {formatUzsCompact(rep.gdpAfter, lang)}</div>
-                <div>{t.game_macro_cpi}: {rep.cpiBefore} → {rep.cpiAfter}</div>
+                <div>{t.game_macro_cpi}: {rep.cpiBefore.toFixed(2)} → {rep.cpiAfter.toFixed(2)}</div>
                 <div>{t.game_macro_gini}: {rep.giniBefore} → {rep.giniAfter}</div>
               </div>
             </div>

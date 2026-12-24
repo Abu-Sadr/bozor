@@ -129,6 +129,8 @@ export const GameRoomPage: React.FC = () => {
         setAdvertising(appliedToTurnDecision.advertising);
       }
       const currentDecision = gameState.pendingDecisions[myFirm.id] ?? myFirm.lastDecision;
+      setQuality(currentDecision.quality || 1.0);
+      setDeclaredQuality(currentDecision.declaredQuality ?? currentDecision.quality ?? 1.0);
       updateLiveDecision({
         ...currentDecision,
         ...appliedToTurnDecision,
@@ -886,15 +888,15 @@ export const GameRoomPage: React.FC = () => {
                   </div>
                   <div className="p-3 rounded-xl bg-surfaceAlt border border-border space-y-1">
                     <div className="font-bold text-accent">{t.learn_cashflow}</div>
-                    <div>In: {formatUzsCompact(myStatements.cashFlow.operatingCashIn, lang)}</div>
-                    <div>Out: {formatUzsCompact(myStatements.cashFlow.operatingCashOut + myStatements.cashFlow.taxesAndBankOut, lang)}</div>
-                    <div>End Cash: <strong>{formatUzsCompact(myStatements.cashFlow.endingCash, lang)}</strong></div>
+                    <div>{lang === 'uz' ? 'Tushum' : 'Поступления'}: {formatUzsCompact(myStatements.cashFlow.operatingCashIn, lang)}</div>
+                    <div>{lang === 'uz' ? 'Chiqim' : 'Расходы'}: {formatUzsCompact(myStatements.cashFlow.operatingCashOut + myStatements.cashFlow.taxesAndBankOut, lang)}</div>
+                    <div>{lang === 'uz' ? 'Yakuniy pul' : 'Деньги на конец'}: <strong>{formatUzsCompact(myStatements.cashFlow.endingCash, lang)}</strong></div>
                   </div>
                   <div className="p-3 rounded-xl bg-surfaceAlt border border-border space-y-1">
                     <div className="font-bold text-accent">{t.learn_balance}</div>
-                    <div>Assets: {formatUzsCompact(myStatements.balanceSheet.totalAssets, lang)}</div>
-                    <div>Liabilities: {formatUzsCompact(myStatements.balanceSheet.totalLiabilities, lang)}</div>
-                    <div>Equity: <strong>{formatUzsCompact(myStatements.balanceSheet.ownerEquity, lang)}</strong></div>
+                    <div>{lang === 'uz' ? 'Aktivlar' : 'Активы'}: {formatUzsCompact(myStatements.balanceSheet.totalAssets, lang)}</div>
+                    <div>{lang === 'uz' ? 'Majburiyatlar' : 'Обязательства'}: {formatUzsCompact(myStatements.balanceSheet.totalLiabilities, lang)}</div>
+                    <div>{lang === 'uz' ? 'Kapital' : 'Капитал'}: <strong>{formatUzsCompact(myStatements.balanceSheet.ownerEquity, lang)}</strong></div>
                   </div>
                 </div>
               </div>
@@ -905,7 +907,7 @@ export const GameRoomPage: React.FC = () => {
             <h2 className="font-bold text-sm flex items-center gap-2"><IconDomeBuilding className="w-4 h-4 text-accent" /><span>{t.game_macro_title}</span></h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_gdp}</div><strong className="text-sm">{formatUzsCompact(latestReport.macro.gdp, lang)}</strong></div>
-              <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_cpi}</div><strong className="text-sm">{latestReport.macro.priceIndex}</strong></div>
+              <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_cpi}</div><strong className="text-sm">{latestReport.macro.priceIndex.toFixed(2)}</strong></div>
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_inflation}</div><strong className="text-sm">{(latestReport.macro.inflationRate * 100).toFixed(1)}%</strong></div>
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_gini}</div><strong className="text-sm">{latestReport.macro.giniWealth}</strong></div>
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_hhi}</div><strong className="text-sm">{latestReport.macro.hhi}</strong></div>
