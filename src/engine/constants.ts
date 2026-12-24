@@ -1,0 +1,2 @@
+export const ROUND_DURATION_SECONDS = 300 as const;
+export const ROUND_DURATION_MS = ROUND_DURATION_SECONDS * 1000;
