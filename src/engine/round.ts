@@ -1,10 +1,17 @@
-import { CITIES } from '../data/cities';
 import { getEffectiveCityIndustry } from '../data/industries';
 import { computeForecastAccuracy } from './accounting';
 import { createDefaultPolicy } from './bots';
-import { computeMarketDemand, findBestPriceCounterfactual, getEffectivePrice } from './demand';
-import { inspectMarketWithMuhtasib } from './muhtasib';
-import { createLedgerTx } from './ledger';
+import {
+  computeEffectiveAd,
+  computeMarketDemand,
+  computeNumericalElasticity,
+  findBestPriceCounterfactual,
+  getEffectivePrice,
+  type DemandFirmInput
+} from './demand';
+import { getNextMurabahaInstallment, settleMudarabaProfit } from './islamicBank';
+import { assertLedgerBalanced, createLedgerTx, splitAmount, splitInstallments } from './ledger';
+import { generateRoundEvent, inspectMarketWithMuhtasib } from './muhtasib';
 import type {
   FirmDecision,
   FirmRoundReport,
@@ -12,50 +19,410 @@ import type {
   GameState,
   HokimPolicy,
   LeaderboardEntry,
+  LedgerTransaction,
+  MacroStats,
   PlayerPurchaseOrder,
   PlayerState,
   RoundReport
 } from './types';
 
-export function resolveRound(
-  state: GameState,
-  decisions: Record<string, FirmDecision>,
-  purchases: PlayerPurchaseOrder[],
-  policyOverride?: HokimPolicy
-): {
-  report: RoundReport;
+function computeGini(values: number[]): number {
+  if (values.length <= 1) return 0;
+  const sorted = [...values].map((v) => Math.max(0, v)).sort((a, b) => a - b);
+  const sum = sorted.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return 0;
+  const n = sorted.length;
+  let weightedSum = 0;
+  for (let i = 0; i < n; i++) {
+    weightedSum += (i + 1) * sorted[i];
+  }
+  const gini = (2 * weightedSum) / (n * sum) - (n + 1) / n;
+  return Number(Math.max(0, Math.min(1, gini)).toFixed(3));
+}
+
+function findPlayerFirm(firms: FirmState[], player: PlayerState): FirmState | undefined {
+  return firms.find(
+    (f) =>
+      f.id === player.firmId ||
+      f.ownerId === player.id ||
+      Boolean(f.musharakaShares?.some((s) => s.playerId === player.id))
+  );
+}
+
+export interface RoundResolutionResult {
   nextFirms: FirmState[];
   nextPlayers: PlayerState[];
   nextTreasury: number;
   nextMudarabaPool: number;
   nextSadaqaPool: number;
   nextPriceIndex: number;
-} {
-  const policy = policyOverride ?? state.policy ?? createDefaultPolicy(state.settings.rulerPreset);
-  const city = CITIES[state.settings.cityId];
+  report: RoundReport;
+}
+
+export function resolveRound(
+  state: GameState,
+  decisionsMap: Record<string, FirmDecision>,
+  purchases: PlayerPurchaseOrder[],
+  policyOverride?: HokimPolicy
+): RoundResolutionResult {
   const round = state.currentRound;
-  const currentEvent = (state.activeEvents ?? []).find((event) => event.round === round);
+  const event =
+    (state.activeEvents ?? []).find((e) => e.round === round) ??
+    generateRoundEvent(state, round);
+
   const effCity = getEffectiveCityIndustry(
     state.settings.cityId,
-    state.settings.industryId,
-    currentEvent?.costMultiplier ?? 1
+    state.settings.industryId ?? 'bakery',
+    event.costMultiplier
   );
-  const ledger = (state.pendingBankLedger ?? []).filter((tx) => tx.round === round);
-  const firmReports: FirmRoundReport[] = [];
-  const nextFirms: FirmState[] = [];
-  let treasuryDelta = 0;
-  let totalGdp = 0;
-  let totalAvailableDemand = 0;
+  const demandOpts = {
+    priceRef: effCity.priceRef,
+    budgetShare: effCity.budgetShare,
+    demandMultiplier: event.demandMultiplier
+  };
 
-  const purchaseMap = new Map<string, number>();
-  for (const purchase of purchases) {
-    purchaseMap.set(
-      purchase.targetFirmId,
-      (purchaseMap.get(purchase.targetFirmId) ?? 0) + purchase.quantity
+  const policy = policyOverride ?? state.policy ?? createDefaultPolicy(state.settings.rulerPreset);
+  const ledger: LedgerTransaction[] = [
+    ...(state.pendingBankLedger ?? []).filter((t) => t.round === round)
+  ];
+  let txCounter = 0;
+  const nextTxId = (prefix: string) => `${prefix}_r${round}_${++txCounter}`;
+
+  let treasury = Math.round(state.treasuryBalance);
+  let mudarabaPool = Math.round(state.mudarabaPoolBalance);
+  let sadaqaPool = Math.round(state.sadaqaPoolBalance);
+
+  const firms: FirmState[] = state.firms.map((f) => ({
+    ...f,
+    lastDecision: { ...f.lastDecision },
+    musharakaShares: f.musharakaShares ? f.musharakaShares.map((s) => ({ ...s })) : undefined,
+    murabahaContracts: f.murabahaContracts.map((m) => ({ ...m })),
+    mudarabaContracts: f.mudarabaContracts.map((m) => ({ ...m })),
+    qardContracts: f.qardContracts.map((q) => ({ ...q })),
+    ijaraContracts: f.ijaraContracts ? f.ijaraContracts.map((ij) => ({ ...ij })) : undefined,
+    salamContracts: f.salamContracts ? f.salamContracts.map((sa) => ({ ...sa })) : undefined,
+    rahnPledges: f.rahnPledges ? f.rahnPledges.map((r) => ({ ...r })) : undefined
+  }));
+  const players: PlayerState[] = state.players.map((p) => ({ ...p }));
+
+  // 0. Resident city income & subsidies
+  for (const player of players) {
+    const income = Math.round(effCity.walletBase);
+    player.personalCash += income;
+    const txInc = createLedgerTx(
+      nextTxId('inc'),
+      round,
+      'resident_income',
+      `City base income for ${player.name}`,
+      'ext:residents_income',
+      `player_wallet:${player.id}`,
+      income
     );
+    if (txInc) ledger.push(txInc);
+
+    const subsidy = Math.max(0, Math.round(policy.residentSubsidy));
+    player.lastSubsidyReceived = 0;
+    if (subsidy > 0 && treasury >= subsidy) {
+      player.personalCash += subsidy;
+      treasury -= subsidy;
+      player.lastSubsidyReceived = subsidy;
+      const txSub = createLedgerTx(
+        nextTxId('sub'),
+        round,
+        'subsidy',
+        `Hokim subsidy to ${player.name}`,
+        'ext:treasury',
+        `player_wallet:${player.id}`,
+        subsidy
+      );
+      if (txSub) ledger.push(txSub);
+    }
   }
 
-  for (const firm of state.firms) {
+  // 0a. Pending voluntary sadaqa orders queued during consumer phase
+  for (const sad of state.pendingSadaqa ?? []) {
+    const donor = players.find((p) => p.id === sad.playerId);
+    const amt = Math.max(0, Math.round(sad.amount));
+    if (!donor || amt <= 0 || donor.personalCash < amt) continue;
+    donor.personalCash -= amt;
+    donor.sadaqaGiven += amt;
+    donor.trustScore = Math.min(100, donor.trustScore + 2);
+    sadaqaPool += amt;
+    const txSad = createLedgerTx(
+      nextTxId('sad'),
+      round,
+      'sadaqa',
+      `Voluntary sadaqa from ${donor.name}`,
+      `player_wallet:${donor.id}`,
+      'ext:sadaqa_fund',
+      amt
+    );
+    if (txSad) ledger.push(txSad);
+  }
+
+  // 0b. Salam deliveries, Ijara effective capacity, production, raw materials, advertising
+  const activeFirms = firms.filter((f) => f.status === 'active');
+  const firmRoundMeta: Record<
+    string,
+    {
+      decision: FirmDecision;
+      unitAvc: number;
+      effectivePrice: number;
+      produced: number;
+      availableStock: number;
+      rawMaterialCost: number;
+      fixedCost: number;
+      adCost: number;
+      humanUnitsSold: number;
+      botUnitsSold: number;
+      spilloverUnitsSold: number;
+      unmetDemand: number;
+      spoiledUnits: number;
+      storageCost: number;
+      revenue: number;
+    }
+  > = {};
+
+  for (const firm of activeFirms) {
+    for (const sal of firm.salamContracts ?? []) {
+      if (!sal.delivered && sal.deliveryRound <= round) {
+        firm.inventory += sal.units;
+        sal.delivered = true;
+      }
+    }
+
+    const ijaraCapBonus = (firm.ijaraContracts ?? [])
+      .filter((ij) => ij.active && ij.roundsRemaining > 0)
+      .reduce((sum, ij) => sum + ij.capacityBonus, 0);
+    const effectiveCapacity = firm.capacity + ijaraCapBonus;
+
+    const rawDecision = decisionsMap[firm.id] ?? firm.lastDecision;
+    const safePrice = Math.max(100, Math.round(rawDecision.price));
+    const effectivePrice = getEffectivePrice(safePrice, policy);
+    const quality = Math.max(0.8, Math.min(1.4, rawDecision.quality || 1.0));
+    const unitAvc = quality === 1.0 ? effCity.avc : Math.round(effCity.avc * quality);
+
+    let qty = Math.max(0, Math.min(effectiveCapacity, Math.round(rawDecision.quantity)));
+    let adSpend = Math.max(0, Math.round(rawDecision.advertising));
+
+    const maxAffordableQty = Math.max(0, Math.floor(firm.cash / Math.max(1, unitAvc)));
+    qty = Math.min(qty, maxAffordableQty);
+    const rawMaterialCost = qty * unitAvc;
+    firm.cash -= rawMaterialCost;
+
+    const txRaw = createLedgerTx(
+      nextTxId('raw'),
+      round,
+      'raw_materials',
+      `Raw materials for ${firm.name}`,
+      `firm:${firm.id}`,
+      'ext:suppliers',
+      rawMaterialCost
+    );
+    if (txRaw) ledger.push(txRaw);
+
+    adSpend = Math.min(adSpend, Math.max(0, firm.cash));
+    firm.cash -= adSpend;
+    const txAd = createLedgerTx(
+      nextTxId('ad'),
+      round,
+      'advertising',
+      `Advertising for ${firm.name}`,
+      `firm:${firm.id}`,
+      'ext:suppliers',
+      adSpend
+    );
+    if (txAd) ledger.push(txAd);
+
+    firm.inventory += qty;
+    firm.quality = quality;
+
+    const normalizedDecision: FirmDecision = {
+      firmId: firm.id,
+      price: safePrice,
+      quantity: qty,
+      advertising: adSpend,
+      quality,
+      declaredQuality: rawDecision.declaredQuality ?? quality,
+      forecastUnits: rawDecision.forecastUnits,
+      forecastProfit: rawDecision.forecastProfit
+    };
+    firm.lastDecision = normalizedDecision;
+
+    firmRoundMeta[firm.id] = {
+      decision: normalizedDecision,
+      unitAvc,
+      effectivePrice,
+      produced: qty,
+      availableStock: firm.inventory,
+      rawMaterialCost,
+      fixedCost: effCity.fixedCost,
+      adCost: adSpend,
+      humanUnitsSold: 0,
+      botUnitsSold: 0,
+      spilloverUnitsSold: 0,
+      unmetDemand: 0,
+      spoiledUnits: 0,
+      storageCost: 0,
+      revenue: 0
+    };
+  }
+
+  // Compute market demand ONCE outside the firm loop
+  const demandInputs: DemandFirmInput[] = activeFirms.map((f) => ({
+    firmId: f.id,
+    price: firmRoundMeta[f.id].decision.price,
+    effectivePrice: firmRoundMeta[f.id].effectivePrice,
+    advertising: firmRoundMeta[f.id].adCost,
+    adStockPrev: f.adStock,
+    quality: firmRoundMeta[f.id].decision.declaredQuality ?? firmRoundMeta[f.id].decision.quality,
+    availableStock: f.inventory,
+    fixedCost: effCity.fixedCost,
+    avc: firmRoundMeta[f.id].unitAvc
+  }));
+
+  const fullDemand = computeMarketDemand(
+    effCity,
+    demandInputs,
+    policy,
+    round,
+    state.settings.firmCount,
+    demandOpts
+  );
+
+  // STEP 1: Human player purchases (within wallet & stock; cannot buy from self)
+  for (const order of purchases) {
+    const buyer = players.find((p) => p.id === order.buyerPlayerId);
+    const targetFirm = activeFirms.find((f) => f.id === order.targetFirmId);
+    if (!buyer || !targetFirm) continue;
+    if (buyer.firmId === targetFirm.id) continue;
+
+    const meta = firmRoundMeta[targetFirm.id];
+    const unitPrice = meta.effectivePrice;
+    const maxWalletUnits = Math.floor(buyer.personalCash / unitPrice);
+    const qtyBought = Math.max(
+      0,
+      Math.min(Math.round(order.quantity), maxWalletUnits, targetFirm.inventory)
+    );
+
+    if (qtyBought <= 0) continue;
+    const totalPaid = qtyBought * unitPrice;
+    buyer.personalCash -= totalPaid;
+    targetFirm.cash += totalPaid;
+    targetFirm.inventory -= qtyBought;
+    meta.humanUnitsSold += qtyBought;
+    meta.revenue += totalPaid;
+
+    const txBuy = createLedgerTx(
+      nextTxId('pbuy'),
+      round,
+      'player_purchase',
+      `${buyer.name} bought ${qtyBought} from ${targetFirm.name}`,
+      `player_wallet:${buyer.id}`,
+      `firm:${targetFirm.id}`,
+      totalPaid
+    );
+    if (txBuy) ledger.push(txBuy);
+  }
+
+  // STEP 2: Bot demand (80% pool + unused human quota)
+  const unmetByFirm: Record<string, number> = {};
+  for (const firm of activeFirms) {
+    const meta = firmRoundMeta[firm.id];
+    const totalPoolForFirm = fullDemand[firm.id] ?? 0;
+    const botBasePool = Math.floor(totalPoolForFirm * 0.8);
+    const humanQuota = totalPoolForFirm - botBasePool;
+    const unusedHumanQuota = Math.max(0, humanQuota - meta.humanUnitsSold);
+    const botDemand = botBasePool + unusedHumanQuota;
+
+    const botSold = Math.min(botDemand, firm.inventory);
+    const unmet = Math.max(0, botDemand - botSold);
+    unmetByFirm[firm.id] = unmet;
+
+    if (botSold > 0) {
+      const rev = botSold * meta.effectivePrice;
+      firm.inventory -= botSold;
+      firm.cash += rev;
+      meta.botUnitsSold += botSold;
+      meta.revenue += rev;
+
+      const txBot = createLedgerTx(
+        nextTxId('bbuy'),
+        round,
+        'bot_demand',
+        `Resident demand at ${firm.name}`,
+        'ext:residents_pool',
+        `firm:${firm.id}`,
+        rev
+      );
+      if (txBot) ledger.push(txBot);
+    }
+  }
+
+  // STEP 3: Unmet demand spillover: 70% to firms with remaining stock, 30% lost as visible shortage
+  let totalUnmetInitial = 0;
+  for (const f of activeFirms) {
+    totalUnmetInitial += unmetByFirm[f.id] ?? 0;
+  }
+
+  const spilloverPool = Math.floor(totalUnmetInitial * 0.7);
+  let visibleShortageUnits = totalUnmetInitial - spilloverPool;
+
+  if (spilloverPool > 0) {
+    const firmsWithStock = activeFirms.filter((f) => f.inventory > 0);
+    const totalRemainingStock = firmsWithStock.reduce((s, f) => s + f.inventory, 0);
+
+    if (totalRemainingStock <= 0) {
+      visibleShortageUnits += spilloverPool;
+    } else {
+      let remainingSpill = spilloverPool;
+      for (const f of firmsWithStock) {
+        if (remainingSpill <= 0) break;
+        const shareQty = Math.min(
+          f.inventory,
+          remainingSpill,
+          Math.max(1, Math.round((f.inventory / totalRemainingStock) * spilloverPool))
+        );
+        if (shareQty > 0) {
+          const meta = firmRoundMeta[f.id];
+          const rev = shareQty * meta.effectivePrice;
+          f.inventory -= shareQty;
+          f.cash += rev;
+          meta.spilloverUnitsSold += shareQty;
+          meta.revenue += rev;
+          remainingSpill -= shareQty;
+
+          const txSpill = createLedgerTx(
+            nextTxId('spill'),
+            round,
+            'bot_demand',
+            `Spillover demand to ${f.name}`,
+            'ext:residents_pool',
+            `firm:${f.id}`,
+            rev
+          );
+          if (txSpill) ledger.push(txSpill);
+        }
+      }
+      if (remainingSpill > 0) {
+        visibleShortageUnits += remainingSpill;
+      }
+    }
+  }
+
+  for (const f of activeFirms) {
+    firmRoundMeta[f.id].unmetDemand = unmetByFirm[f.id] ?? 0;
+  }
+
+  // STEP 4: Storage, 15% spoilage, fixed cost, Ijara rent, sales tax, profit tax, Islamic bank & Musharaka
+  const totalSalesAllFirms = activeFirms.reduce((sum, f) => {
+    const m = firmRoundMeta[f.id];
+    return sum + m.humanUnitsSold + m.botUnitsSold + m.spilloverUnitsSold;
+  }, 0);
+
+  const firmReports: FirmRoundReport[] = [];
+
+  for (const firm of firms) {
     if (firm.status !== 'active') {
       firmReports.push({
         firmId: firm.id,
@@ -68,7 +435,7 @@ export function resolveRound(
         spilloverUnitsSold: 0,
         totalUnitsSold: 0,
         unmetDemand: 0,
-        spoiledUnits: firm.inventory,
+        spoiledUnits: 0,
         endingInventory: firm.inventory,
         revenue: 0,
         rawMaterialCost: 0,
@@ -86,289 +453,529 @@ export function resolveRound(
         numericalElasticity: 0,
         bestPriceEstimate: firm.lastDecision.price,
         bestPriceExpectedProfit: 0,
-        forecastAccuracyPct: 0,
         wentBankrupt: true
       });
-      nextFirms.push(firm);
       continue;
     }
 
-    const decision = decisions[firm.id] ?? firm.lastDecision;
-    const quantity = Math.max(0, Math.round(decision.quantity));
-    const advertising = Math.max(0, Math.round(decision.advertising));
-    const effectivePrice = getEffectivePrice(decision.price, policy);
-    const produced = Math.min(quantity, firm.capacity);
-    const availableStock = firm.inventory + produced;
+    const meta = firmRoundMeta[firm.id];
+    const unsold = firm.inventory;
+    const storageCost = unsold * effCity.storageCostPerUnit;
+    meta.storageCost = storageCost;
 
-    const rawCost = produced * effCity.avc;
-    const fixedCost = effCity.fixedCost;
-    const adCost = advertising;
-    const storageCost = Math.floor(availableStock * effCity.avc * 0.02);
-    const ijaraRent = (firm.ijaraContracts ?? []).reduce((sum, contract) => sum + contract.rentPerRound, 0);
-    const ijaraPaid = Math.min(firm.cash, ijaraRent);
+    const spoiled = Math.floor(unsold * 0.15);
+    firm.inventory = unsold - spoiled;
+    meta.spoiledUnits = spoiled;
 
-    const demandInput = state.firms
-      .filter((f) => f.status === 'active')
-      .map((f) => {
-        const d = decisions[f.id] ?? f.lastDecision;
-        return {
-          firmId: f.id,
-          price: d.price,
-          effectivePrice: getEffectivePrice(d.price, policy),
-          advertising: d.advertising,
-          adStockPrev: f.adStock,
-          quality: d.quality,
-          availableStock: f.inventory + Math.min(d.quantity, f.capacity),
-          fixedCost: effCity.fixedCost,
-          avc: effCity.avc
-        };
-      });
+    const opsOutflow = storageCost + meta.fixedCost;
+    firm.cash -= opsOutflow;
 
-    const demandMap = computeMarketDemand(
-      city,
-      demandInput,
-      policy,
+    const txStore = createLedgerTx(
+      nextTxId('store'),
       round,
-      state.settings.firmCount,
-      { demandMultiplier: currentEvent?.demandMultiplier ?? 1 }
+      'storage',
+      `Storage for ${firm.name}`,
+      `firm:${firm.id}`,
+      'ext:suppliers',
+      storageCost
     );
-    const humanQty = purchaseMap.get(firm.id) ?? 0;
-    const baseDemand = demandMap[firm.id] ?? 0;
-    const botDemand = Math.max(0, baseDemand - humanQty);
-    const totalSold = Math.min(availableStock, humanQty + botDemand);
-    const humanSold = Math.min(humanQty, totalSold);
-    const botSold = totalSold - humanSold;
-    const revenue = totalSold * effectivePrice;
-    const salesTax = policy.salesTaxRate
-      ? Math.floor(revenue * policy.salesTaxRate)
-      : 0;
-    const preTaxProfit =
-      revenue - rawCost - fixedCost - adCost - storageCost - ijaraPaid - salesTax;
-    const tax = preTaxProfit > 0 ? Math.floor(preTaxProfit * policy.profitTaxRate) : 0;
-    const netProfit = preTaxProfit - tax;
-    const endingInventory = availableStock - totalSold;
-    const endingCash = firm.cash - rawCost - fixedCost - adCost - storageCost - ijaraPaid - tax + revenue;
-    const wentBankrupt = endingCash < 0;
-    const marketShare = 0;
+    if (txStore) ledger.push(txStore);
 
-    const competitors = demandInput.filter((d) => d.firmId !== firm.id);
-    const target = demandInput.find((d) => d.firmId === firm.id)!;
-    const forecast = findBestPriceCounterfactual(
-      city,
-      target,
-      competitors,
-      policy,
+    const txFixed = createLedgerTx(
+      nextTxId('fix'),
       round,
-      state.settings.firmCount,
-      decision
+      'fixed_cost',
+      `Rent & salaries for ${firm.name}`,
+      `firm:${firm.id}`,
+      'ext:suppliers',
+      meta.fixedCost
     );
+    if (txFixed) ledger.push(txFixed);
 
-    const rawTx = createLedgerTx(`tx_${round}_${firm.id}_raw`, round, 'raw_materials', 'Raw materials', 'firm:' + firm.id, 'ext:suppliers', rawCost);
-    const fixedTx = createLedgerTx(`tx_${round}_${firm.id}_fixed`, round, 'fixed_cost', 'Fixed costs', 'firm:' + firm.id, 'ext:fixed_cost', fixedCost);
-    const adTx = createLedgerTx(`tx_${round}_${firm.id}_ad`, round, 'advertising', 'Advertising', 'firm:' + firm.id, 'ext:advertising', adCost);
-    const taxTx = createLedgerTx(`tx_${round}_${firm.id}_tax`, round, 'profit_tax', 'Profit tax', 'firm:' + firm.id, 'ext:treasury', tax);
-    const salesTx = createLedgerTx(`tx_${round}_${firm.id}_sales`, round, 'sales_tax', 'Sales tax', 'firm:' + firm.id, 'ext:treasury', salesTax);
-    for (const tx of [rawTx, fixedTx, adTx, taxTx, salesTx]) {
-      if (tx) ledger.push(tx);
+    // Ijara lease rent settlement (only active & roundsRemaining > 0; deferred without penalty)
+    let ijaraRentPaid = 0;
+    for (const ij of firm.ijaraContracts ?? []) {
+      if (!ij.active || ij.roundsRemaining <= 0) continue;
+      if (firm.cash >= ij.rentPerRound) {
+        firm.cash -= ij.rentPerRound;
+        treasury += ij.rentPerRound;
+        ijaraRentPaid += ij.rentPerRound;
+        ij.roundsRemaining -= 1;
+        if (ij.roundsRemaining <= 0) {
+          ij.active = false;
+        }
+        const txIj = createLedgerTx(
+          nextTxId('ijr'),
+          round,
+          'ijara_rent',
+          `Ijara equipment rent for ${firm.name}`,
+          `firm:${firm.id}`,
+          'ext:treasury',
+          ij.rentPerRound
+        );
+        if (txIj) ledger.push(txIj);
+      } else {
+        ij.deferredCount += 1;
+      }
     }
-    if (tax > 0) treasuryDelta += tax;
-    if (salesTax > 0) treasuryDelta += salesTax;
-    totalGdp += revenue;
-    totalAvailableDemand += baseDemand;
 
-    const forecastAccuracy = computeForecastAccuracy(
-      decision.forecastUnits,
-      decision.forecastProfit,
+    firm.adStock = Math.round(computeEffectiveAd(meta.adCost, firm.adStock));
+
+    // Sales tax on revenue (0..15%), deducted from BOTH endingCash and preTaxProfit
+    const salesTaxRate = Math.max(0, Math.min(0.15, policy.salesTaxRate ?? 0));
+    let salesTaxPaid = 0;
+    if (salesTaxRate > 0 && meta.revenue > 0) {
+      const splitSales = splitAmount(meta.revenue, salesTaxRate);
+      salesTaxPaid = splitSales.part;
+      if (salesTaxPaid > 0) {
+        firm.cash -= salesTaxPaid;
+        treasury += salesTaxPaid;
+        const txSalesTax = createLedgerTx(
+          nextTxId('stax'),
+          round,
+          'sales_tax',
+          `Sales tax from ${firm.name}`,
+          `firm:${firm.id}`,
+          'ext:treasury',
+          salesTaxPaid
+        );
+        if (txSalesTax) ledger.push(txSalesTax);
+      }
+    }
+
+    const preTaxProfit =
+      meta.revenue -
+      salesTaxPaid -
+      meta.rawMaterialCost -
+      meta.fixedCost -
+      meta.adCost -
+      meta.storageCost -
+      ijaraRentPaid;
+
+    let taxPaid = 0;
+    let afterTaxProfit = preTaxProfit;
+    if (preTaxProfit > 0 && policy.profitTaxRate > 0) {
+      const split = splitAmount(preTaxProfit, policy.profitTaxRate);
+      taxPaid = split.part;
+      afterTaxProfit = split.remainder;
+      firm.cash -= taxPaid;
+      treasury += taxPaid;
+
+      const txTax = createLedgerTx(
+        nextTxId('tax'),
+        round,
+        'profit_tax',
+        `Profit tax from ${firm.name}`,
+        `firm:${firm.id}`,
+        'ext:treasury',
+        taxPaid
+      );
+      if (txTax) ledger.push(txTax);
+    }
+
+    // Murabaha installments (deferred without penalty if cash insufficient)
+    for (const m of firm.murabahaContracts) {
+      if (m.remainingAmount <= 0 || m.ownershipStatus === 'completed') continue;
+      const due = getNextMurabahaInstallment(m);
+      if (firm.cash >= due && due > 0) {
+        firm.cash -= due;
+        treasury += due;
+        m.remainingAmount -= due;
+        m.installmentsPaid += 1;
+        if (m.remainingAmount <= 0) {
+          m.ownershipStatus = 'completed';
+        }
+        const txMur = createLedgerTx(
+          nextTxId('mur'),
+          round,
+          'murabaha_installment',
+          `Murabaha installment for ${firm.name}`,
+          `firm:${firm.id}`,
+          'ext:treasury',
+          due
+        );
+        if (txMur) ledger.push(txMur);
+      } else {
+        m.deferredCount += 1;
+      }
+    }
+
+    // Qard al-Hasan repayments -> sadaqaPool / ext:sadaqa_fund (no penalties)
+    for (const q of firm.qardContracts) {
+      if (!q.active || q.remainingAmount <= 0) continue;
+      const schedule = splitInstallments(q.principal, q.installmentsTotal);
+      const due = Math.min(
+        q.remainingAmount,
+        schedule[Math.min(q.installmentsPaid, schedule.length - 1)]
+      );
+      if (firm.cash >= due && due > 0) {
+        firm.cash -= due;
+        sadaqaPool += due;
+        q.remainingAmount -= due;
+        q.installmentsPaid += 1;
+        if (q.remainingAmount <= 0) {
+          q.active = false;
+        }
+        const txQard = createLedgerTx(
+          nextTxId('qard'),
+          round,
+          'qard_repay',
+          `Qard al-Hasan repayment from ${firm.name}`,
+          `firm:${firm.id}`,
+          'ext:sadaqa_fund',
+          due
+        );
+        if (txQard) ledger.push(txQard);
+      } else {
+        q.deferredCount += 1;
+        const owner = players.find((p) => p.id === firm.ownerId);
+        if (owner) {
+          owner.trustScore = Math.max(0, owner.trustScore - 5);
+        }
+      }
+    }
+
+    // Mudaraba profit/loss (loss reduces remainingCapital; profit split with remainder rule)
+    let mudarabaPaid = 0;
+    for (const mud of firm.mudarabaContracts) {
+      if (!mud.active) continue;
+      if (afterTaxProfit < 0) {
+        const lossAbs = Math.min(mud.remainingCapital, Math.abs(afterTaxProfit));
+        mud.remainingCapital -= lossAbs;
+        if (mud.remainingCapital <= 0) {
+          mud.active = false;
+        }
+      } else {
+        const { investorPayout } = settleMudarabaProfit(afterTaxProfit, mud);
+        if (investorPayout > 0 && firm.cash >= investorPayout) {
+          firm.cash -= investorPayout;
+          mud.totalProfitPaidToInvestor += investorPayout;
+          mudarabaPaid += investorPayout;
+
+          if (mud.investorType === 'player' && mud.investorPlayerId) {
+            const invPlayer = players.find((p) => p.id === mud.investorPlayerId);
+            if (invPlayer) invPlayer.personalCash += investorPayout;
+            const txMud = createLedgerTx(
+              nextTxId('mudp'),
+              round,
+              'mudaraba_payout',
+              `P2P Mudaraba profit share from ${firm.name}`,
+              `firm:${firm.id}`,
+              `player_wallet:${mud.investorPlayerId}`,
+              investorPayout
+            );
+            if (txMud) ledger.push(txMud);
+          } else {
+            treasury += investorPayout;
+            const txMud = createLedgerTx(
+              nextTxId('mud'),
+              round,
+              'mudaraba_payout',
+              `Mudaraba profit share from ${firm.name}`,
+              `firm:${firm.id}`,
+              'ext:treasury',
+              investorPayout
+            );
+            if (txMud) ledger.push(txMud);
+          }
+        }
+      }
+    }
+
+    const netProfit = afterTaxProfit - mudarabaPaid;
+
+    // Musharaka co-owner net profit distribution
+    if (firm.musharakaShares && firm.musharakaShares.length > 1 && netProfit > 0) {
+      const distributable = Math.min(netProfit, Math.max(0, firm.cash));
+      if (distributable > 0) {
+        let allocated = 0;
+        for (let idx = 0; idx < firm.musharakaShares.length; idx++) {
+          const partner = firm.musharakaShares[idx];
+          const isLast = idx === firm.musharakaShares.length - 1;
+          const shareAmt = isLast
+            ? distributable - allocated
+            : Math.floor(distributable * partner.shareRatio);
+          allocated += shareAmt;
+
+          const partnerPlayer = players.find((p) => p.id === partner.playerId);
+          if (partnerPlayer && shareAmt > 0) {
+            firm.cash -= shareAmt;
+            partnerPlayer.personalCash += shareAmt;
+            partnerPlayer.lastDividendReceived += shareAmt;
+            const txShare = createLedgerTx(
+              nextTxId('mush'),
+              round,
+              'musharaka_share',
+              `Musharaka profit distribution to ${partner.playerName}`,
+              `firm:${firm.id}`,
+              `player_wallet:${partner.playerId}`,
+              shareAmt
+            );
+            if (txShare) ledger.push(txShare);
+          }
+        }
+      }
+    }
+
+    const totalSold = meta.humanUnitsSold + meta.botUnitsSold + meta.spilloverUnitsSold;
+    const marketShare = totalSalesAllFirms > 0 ? totalSold / totalSalesAllFirms : 0;
+
+    const acc = computeForecastAccuracy(
+      meta.decision.forecastUnits,
+      meta.decision.forecastProfit,
       totalSold,
       netProfit
+    );
+    if (acc !== undefined) {
+      const owner = players.find((p) => p.id === firm.ownerId);
+      if (owner) {
+        owner.forecastAccuracySum += acc;
+        owner.forecastCount += 1;
+      }
+    }
+
+    firm.lastRevenue = meta.revenue;
+    firm.lastNetProfit = netProfit;
+    firm.lastUnitsSold = totalSold;
+    firm.lastMarketShare = Number(marketShare.toFixed(4));
+
+    let wentBankrupt = false;
+    if (firm.cash <= 0) {
+      wentBankrupt = true;
+      firm.status = 'bankrupt';
+      const liquidationValue = firm.inventory * Math.floor(effCity.avc * 0.5);
+      if (liquidationValue > 0) {
+        firm.cash += liquidationValue;
+        const txLiq = createLedgerTx(
+          nextTxId('liq'),
+          round,
+          'bankruptcy_liquidation',
+          `Inventory liquidation for ${firm.name}`,
+          'ext:suppliers',
+          `firm:${firm.id}`,
+          liquidationValue
+        );
+        if (txLiq) ledger.push(txLiq);
+      }
+      firm.inventory = 0;
+      firm.cash = Math.max(0, firm.cash);
+    }
+
+    const targetInput = demandInputs.find((d) => d.firmId === firm.id)!;
+    const otherInputs = demandInputs.filter((d) => d.firmId !== firm.id);
+    const numericalElasticity = computeNumericalElasticity(
+      effCity,
+      targetInput,
+      otherInputs,
+      policy,
+      round,
+      state.settings.firmCount,
+      demandOpts
+    );
+    const best = findBestPriceCounterfactual(
+      effCity,
+      targetInput,
+      otherInputs,
+      policy,
+      round,
+      state.settings.firmCount,
+      meta.decision,
+      demandOpts
     );
 
     firmReports.push({
       firmId: firm.id,
       firmName: firm.name,
-      effectivePrice,
-      produced,
-      availableStock,
-      humanUnitsSold: humanSold,
-      botUnitsSold: botSold,
-      spilloverUnitsSold: 0,
+      effectivePrice: meta.effectivePrice,
+      produced: meta.produced,
+      availableStock: meta.availableStock,
+      humanUnitsSold: meta.humanUnitsSold,
+      botUnitsSold: meta.botUnitsSold,
+      spilloverUnitsSold: meta.spilloverUnitsSold,
       totalUnitsSold: totalSold,
-      unmetDemand: Math.max(0, baseDemand - totalSold),
-      spoiledUnits: 0,
-      endingInventory,
-      revenue,
-      rawMaterialCost: rawCost,
-      fixedCost,
-      advertisingCost: adCost,
-      storageCost,
-      ijaraRentPaid: ijaraPaid,
-      salesTaxPaid: salesTax,
+      unmetDemand: meta.unmetDemand,
+      spoiledUnits: meta.spoiledUnits,
+      endingInventory: firm.inventory,
+      revenue: meta.revenue,
+      rawMaterialCost: meta.rawMaterialCost,
+      fixedCost: meta.fixedCost,
+      advertisingCost: meta.adCost,
+      storageCost: meta.storageCost,
+      ijaraRentPaid,
+      salesTaxPaid,
       preTaxProfit,
-      taxPaid: tax,
-      mudarabaInvestorSharePaid: 0,
+      taxPaid,
+      mudarabaInvestorSharePaid: mudarabaPaid,
       netProfit,
-      endingCash: wentBankrupt ? 0 : endingCash,
-      marketShare,
-      numericalElasticity: 0,
-      bestPriceEstimate: forecast.bestPrice,
-      bestPriceExpectedProfit: forecast.expectedProfit,
-      forecastAccuracyPct: forecastAccuracy === undefined
-        ? undefined
-        : Math.round(forecastAccuracy * 100),
+      endingCash: firm.cash,
+      marketShare: Number(marketShare.toFixed(4)),
+      numericalElasticity,
+      bestPriceEstimate: best.bestPrice,
+      bestPriceExpectedProfit: best.expectedProfit,
+      forecastAccuracyPct: acc !== undefined ? Math.round(acc * 100) : undefined,
       wentBankrupt
     });
+  }
 
-    const deliveredSalam = (firm.salamContracts ?? []).map((contract) =>
-      contract.deliveryRound === round
-        ? { ...contract, delivered: true }
-        : contract
-    );
-    const deliveredUnits = deliveredSalam
-      .filter((contract, index) =>
-        contract.delivered &&
-        !(firm.salamContracts?.[index]?.delivered ?? false)
-      )
-      .reduce((sum, contract) => sum + contract.units, 0);
-    let capacityAfterIjara = firm.capacity;
-    const ijaraContracts = (firm.ijaraContracts ?? []).map((contract) => {
-      const nextRemaining = contract.roundsRemaining - 1;
-      if (nextRemaining <= 0) {
-        capacityAfterIjara = Math.max(
-          effCity.capacityDefault,
-          capacityAfterIjara - contract.capacityBonus
+  for (const player of players) {
+    const firm = findPlayerFirm(firms, player);
+    player.isBankrupt = player.exitedViaBuyout ? true : !firm || firm.status !== 'active';
+  }
+
+  // City Mudaraba investor pool settlement
+  if (mudarabaPool > 0 && activeFirms.length > 0) {
+    const activeReports = firmReports.filter((r) => !r.wentBankrupt || r.revenue > 0);
+    const avgFirmReturn =
+      activeReports.reduce((sum, r) => sum + r.netProfit, 0) /
+      Math.max(1, activeReports.length * 50_000_000);
+    const cappedReturn = Math.max(-0.15, Math.min(0.2, avgFirmReturn));
+    const totalPoolDelta = Math.round(mudarabaPool * cappedReturn);
+
+    if (totalPoolDelta > 0) {
+      const { part: investorTotal } = splitAmount(totalPoolDelta, 0.7);
+      let creditedSum = 0;
+      for (const p of players) {
+        if (p.mudarabaFundBalance > 0) {
+          const share = Math.floor((p.mudarabaFundBalance / mudarabaPool) * investorTotal);
+          if (share > 0) {
+            p.mudarabaFundBalance += share;
+            p.lastDividendReceived = share;
+            creditedSum += share;
+          }
+        }
+      }
+      if (creditedSum > 0) {
+        mudarabaPool += creditedSum;
+        const txPoolGain = createLedgerTx(
+          nextTxId('mpool_gain'),
+          round,
+          'mudaraba_payout',
+          'Mudaraba pool investment profit',
+          'ext:mudaraba_returns',
+          'mudaraba_fund:pool',
+          creditedSum
         );
-        return { ...contract, roundsRemaining: 0, active: false };
+        if (txPoolGain) ledger.push(txPoolGain);
       }
-      return { ...contract, roundsRemaining: nextRemaining, active: true };
-    });
-
-    nextFirms.push({
-      ...firm,
-      cash: wentBankrupt ? 0 : endingCash,
-      inventory: endingInventory + deliveredUnits,
-      capacity: capacityAfterIjara,
-      salamContracts: deliveredSalam,
-      ijaraContracts,
-      adStock: Math.max(0, advertising),
-      status: wentBankrupt ? 'bankrupt' : 'active',
-      lastDecision: decision,
-      lastRevenue: revenue,
-      lastNetProfit: netProfit,
-      lastUnitsSold: totalSold,
-      lastMarketShare: marketShare
-    });
-  }
-
-  const nextFirmsSold = firmReports.reduce((sum, r) => sum + r.totalUnitsSold, 0);
-  for (let i = 0; i < nextFirms.length; i++) {
-    nextFirms[i].lastMarketShare = nextFirmsSold > 0
-      ? nextFirms[i].lastUnitsSold / nextFirmsSold
-      : 0;
-  }
-  for (const report of firmReports) {
-    report.marketShare = nextFirmsSold > 0
-      ? report.totalUnitsSold / nextFirmsSold
-      : 0;
-  }
-
-  const hhi = firmReports.reduce((sum, report) => {
-    const share = report.marketShare;
-    return sum + share * share * 10_000;
-  }, 0);
-  const wealthValues = nextFirms
-    .map((firm) => firm.cash)
-    .concat(state.players.map((player) => player.personalCash))
-    .filter((wealth) => wealth >= 0)
-    .sort((a, b) => a - b);
-  let gini = 0;
-  if (wealthValues.length > 0) {
-    const wealthSum = wealthValues.reduce((sum, wealth) => sum + wealth, 0);
-    if (wealthSum > 0) {
-      let weightedDiff = 0;
-      for (let i = 0; i < wealthValues.length; i++) {
-        weightedDiff += (2 * i - wealthValues.length + 1) * wealthValues[i];
+    } else if (totalPoolDelta < 0) {
+      const lossAbs = Math.abs(totalPoolDelta);
+      let lossAppliedSum = 0;
+      for (const p of players) {
+        if (p.mudarabaFundBalance > 0) {
+          const shareLoss = Math.min(
+            p.mudarabaFundBalance,
+            Math.floor((p.mudarabaFundBalance / mudarabaPool) * lossAbs)
+          );
+          if (shareLoss > 0) {
+            p.mudarabaFundBalance -= shareLoss;
+            p.lastDividendReceived = -shareLoss;
+            lossAppliedSum += shareLoss;
+          }
+        }
       }
-      gini = Number(
-        Math.max(0, Math.min(1, weightedDiff / (wealthValues.length * wealthSum))).toFixed(4)
-      );
+      if (lossAppliedSum > 0) {
+        mudarabaPool = Math.max(0, mudarabaPool - lossAppliedSum);
+        const txPoolLoss = createLedgerTx(
+          nextTxId('mpool_loss'),
+          round,
+          'mudaraba_loss',
+          'Mudaraba pool investment loss borne by investors',
+          'mudaraba_fund:pool',
+          'ext:mudaraba_returns',
+          lossAppliedSum
+        );
+        if (txPoolLoss) ledger.push(txPoolLoss);
+      }
     }
   }
-  const effectivePriceSum = firmReports.reduce(
-    (sum, report) => sum + report.effectivePrice * report.totalUnitsSold,
+
+  const gdp = firmReports.reduce((sum, r) => sum + (r.revenue - r.rawMaterialCost), 0);
+  const weightedPriceSum = firmReports.reduce(
+    (sum, r) => sum + r.effectivePrice * r.totalUnitsSold,
     0
   );
-  const nextPriceIndex = nextFirmsSold > 0
-    ? effectivePriceSum / Math.max(1, nextFirmsSold * effCity.priceRef)
-    : state.prevPriceIndex;
+  const baselineRefPrice = effCity.priceRef;
+  const avgSalePrice =
+    totalSalesAllFirms > 0 ? weightedPriceSum / totalSalesAllFirms : baselineRefPrice;
+  const priceIndex = Number((avgSalePrice / baselineRefPrice).toFixed(4));
+  const inflationRate =
+    state.prevPriceIndex > 0
+      ? Number(((priceIndex - state.prevPriceIndex) / state.prevPriceIndex).toFixed(4))
+      : 0;
 
-  const nextPlayers = state.players.map((player) => {
-    const firm = nextFirms.find((f) => f.ownerId === player.id);
-    const report = firmReports.find((r) => r.firmId === firm?.id);
-    return {
-      ...player,
-      personalCash: player.personalCash,
-      isBankrupt: !firm || firm.status === 'bankrupt',
-      forecastCount: report?.forecastAccuracyPct !== undefined
-        ? player.forecastCount + 1
-        : player.forecastCount,
-      forecastAccuracySum: report?.forecastAccuracyPct !== undefined
-        ? player.forecastAccuracySum + report.forecastAccuracyPct
-        : player.forecastAccuracySum
-    };
+  const hhi = Math.round(
+    firmReports.reduce((sum, r) => sum + Math.pow(r.marketShare * 100, 2), 0)
+  );
+  const wealths = players.map((p) => {
+    const f = findPlayerFirm(firms, p);
+    let firmShareCash = 0;
+    if (f && f.status === 'active') {
+      const partner = f.musharakaShares?.find((s) => s.playerId === p.id);
+      firmShareCash = partner ? Math.round(f.cash * partner.shareRatio) : f.cash;
+    }
+    return p.personalCash + p.mudarabaFundBalance + firmShareCash;
   });
+  const giniWealth = computeGini(wealths);
+  const totalDemandRealizedAndShort = totalSalesAllFirms + visibleShortageUnits;
+  const unmetDemandShare =
+    totalDemandRealizedAndShort > 0
+      ? Number((visibleShortageUnits / totalDemandRealizedAndShort).toFixed(4))
+      : 0;
 
-  const reportBase: RoundReport = {
+  const macro: MacroStats = {
+    round,
+    gdp,
+    priceIndex,
+    inflationRate,
+    giniWealth,
+    hhi,
+    treasuryBalance: treasury,
+    unmetDemandShare,
+    visibleShortageUnits
+  };
+
+  const preReport: RoundReport = {
     round,
     policyUsed: policy,
     firmReports,
-    macro: {
-      round,
-      gdp: totalGdp,
-      priceIndex: nextPriceIndex,
-      inflationRate: state.prevPriceIndex > 0
-        ? (nextPriceIndex - state.prevPriceIndex) / state.prevPriceIndex
-        : 0,
-      giniWealth: gini,
-      hhi: Math.round(hhi),
-      treasuryBalance: state.treasuryBalance + treasuryDelta,
-      unmetDemandShare: totalAvailableDemand > 0
-        ? firmReports.reduce((sum, r) => sum + r.unmetDemand, 0) / totalAvailableDemand
-        : 0,
-      visibleShortageUnits: firmReports.reduce((sum, r) => sum + r.unmetDemand, 0)
-    },
-    ledger
+    macro,
+    ledger,
+    event
   };
-  const muhtasib = inspectMarketWithMuhtasib(state, reportBase);
-  const enrichedLedger = [...ledger, ...muhtasib.ledger];
-  const report: RoundReport = {
-    ...reportBase,
-    ledger: enrichedLedger,
-    sanctions: muhtasib.sanctions
-  };
-  for (const firm of nextFirms) {
-    const deduction = muhtasib.cashDeductions[firm.id] ?? 0;
-    if (deduction > 0) {
-      firm.cash = Math.max(0, firm.cash - deduction);
+
+  const muhtasibRes = inspectMarketWithMuhtasib({ ...state, firms }, preReport, decisionsMap);
+  if (muhtasibRes.sanctions.length > 0) {
+    for (const [firmId, deduct] of Object.entries(muhtasibRes.cashDeductions)) {
+      const f = firms.find((item) => item.id === firmId);
+      if (f && deduct > 0) {
+        f.cash = Math.max(0, f.cash - deduct);
+        const rep = firmReports.find((r) => r.firmId === firmId);
+        if (rep) rep.endingCash = f.cash;
+      }
     }
-  }
-  for (const firmReport of report.firmReports) {
-    const deduction = muhtasib.cashDeductions[firmReport.firmId] ?? 0;
-    if (deduction > 0) {
-      firmReport.endingCash = Math.max(0, firmReport.endingCash - deduction);
+    for (const [playerId, delta] of Object.entries(muhtasibRes.trustUpdates)) {
+      const pl = players.find((p) => p.id === playerId);
+      if (pl) {
+        pl.trustScore = Math.max(0, Math.min(100, pl.trustScore + delta));
+      }
     }
+    sadaqaPool += muhtasibRes.sadaqaAdded;
+    ledger.push(...muhtasibRes.ledger);
   }
 
+  assertLedgerBalanced(ledger);
+
   return {
-    report,
-    nextFirms,
-    nextPlayers: nextPlayers.map((p) => ({
-      ...p,
-      trustScore: Math.max(0, p.trustScore + (muhtasib.trustUpdates[p.id] ?? 0))
-    })),
-    nextTreasury: state.treasuryBalance + treasuryDelta,
-    nextMudarabaPool: state.mudarabaPoolBalance,
-    nextSadaqaPool: state.sadaqaPoolBalance + muhtasib.sadaqaAdded,
-    nextPriceIndex
+    nextFirms: firms,
+    nextPlayers: players,
+    nextTreasury: treasury,
+    nextMudarabaPool: mudarabaPool,
+    nextSadaqaPool: sadaqaPool,
+    nextPriceIndex: priceIndex,
+    report: {
+      ...preReport,
+      sanctions: muhtasibRes.sanctions
+    }
   };
 }
 
@@ -376,23 +983,50 @@ export function computeLeaderboard(
   players: PlayerState[],
   firms: FirmState[]
 ): LeaderboardEntry[] {
+  const capitals = players.map((p) => {
+    const f = findPlayerFirm(firms, p);
+    let firmShareCash = 0;
+    if (f && f.status === 'active') {
+      const partner = f.musharakaShares?.find((s) => s.playerId === p.id);
+      firmShareCash = partner ? Math.round(f.cash * partner.shareRatio) : f.cash;
+    }
+    return p.personalCash + p.mudarabaFundBalance + firmShareCash;
+  });
+  const maxCap = Math.max(1, ...capitals);
+
+  const shares = players.map((p) => {
+    const f = findPlayerFirm(firms, p);
+    return f && f.status === 'active' ? f.lastMarketShare : 0;
+  });
+  const maxShare = Math.max(0.01, ...shares);
+
+  const socials = players.map(
+    (p) => p.sadaqaGiven + p.mudarabaFundBalance * 0.5 + p.trustScore * 100_000
+  );
+  const maxSocial = Math.max(1, ...socials);
+
   return players
-    .map((player) => {
-      const firm = firms.find((f) => f.ownerId === player.id);
-      const endingCapital = (firm?.cash ?? 0) + player.personalCash;
+    .map((p, idx) => {
+      const capitalScore = Number(((capitals[idx] / maxCap) * 40).toFixed(1));
+      const marketShareScore = Number(((shares[idx] / maxShare) * 20).toFixed(1));
+      const socialScore = Number(((socials[idx] / maxSocial) * 25).toFixed(1));
+      const avgForecast = p.forecastCount > 0 ? p.forecastAccuracySum / p.forecastCount : 0.75;
+      const forecastScore = Number((Math.max(0, Math.min(1, avgForecast)) * 15).toFixed(1));
+      const totalScore = Number(
+        (capitalScore + marketShareScore + socialScore + forecastScore).toFixed(1)
+      );
+
       return {
-        playerId: player.id,
-        name: player.name,
-        isBot: player.isBot,
-        capitalScore: endingCapital,
-        marketShareScore: firm?.lastMarketShare ?? 0,
-        socialScore: player.trustScore,
-        forecastScore: player.forecastCount > 0
-          ? player.forecastAccuracySum / player.forecastCount
-          : 0,
-        totalScore: endingCapital + player.trustScore,
-        endingCapital,
-        isBankrupt: player.isBankrupt
+        playerId: p.id,
+        name: p.name,
+        isBot: p.isBot,
+        capitalScore,
+        marketShareScore,
+        socialScore,
+        forecastScore,
+        totalScore,
+        endingCapital: capitals[idx],
+        isBankrupt: p.isBankrupt
       };
     })
     .sort((a, b) => b.totalScore - a.totalScore);

@@ -3,6 +3,7 @@ import { IconDomeBuilding, IconStorefront } from '../../components/Icons';
 import { LOBBY_CASES, LOBBY_CASE_LIST, type CaseId } from '../../data/cases';
 import { CITY_LIST } from '../../data/cities';
 import { INDUSTRY_LIST, getEffectiveCityIndustry } from '../../data/industries';
+import { ROUND_DURATION_SECONDS } from '../../engine/constants';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
 import type {
   BotDifficulty,
@@ -16,7 +17,6 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { isSupabaseConfigured } from '../../transport/supabaseClient';
 import { playSfx } from '../../utils/sfx';
-import { ROUND_DURATION_SECONDS } from '../../engine/constants';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -82,7 +82,8 @@ export const LobbyPage: React.FC = () => {
           learningMode,
           totalRounds: 5,
           botDifficulty,
-          seed
+          seed,
+          electionsEnabled: onlineMode
         },
         playerName.trim() || 'Sardor',
         firmName.trim() || 'Bozor Firm'
@@ -134,7 +135,6 @@ export const LobbyPage: React.FC = () => {
         <p className="text-xs sm:text-sm text-textSecondary mt-1">{t.lobby_subtitle}</p>
       </div>
 
-      {/* Transport Mode Selector (Local vs Supabase Online) */}
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
         <div className="text-xs font-bold text-textSecondary">{t.lobby_transport_mode}</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

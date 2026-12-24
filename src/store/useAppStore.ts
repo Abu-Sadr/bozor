@@ -15,15 +15,6 @@ import {
 } from '../engine/roomLifecycle';
 import { getEffectivePrice } from '../engine/demand';
 import { isRoundTimerExpired } from '../engine/timer';
-import {
-  canRequestQardAlHasan,
-  createIjaraContract,
-  createMudarabaBusinessContract,
-  createMurabahaContract,
-  createQardAlHasanContract,
-  createRahnPledge,
-  createSalamContract
-} from '../engine/islamicBank';
 import { assertLedgerBalanced, createLedgerTx } from '../engine/ledger';
 import { containsProhibitedDealTerms } from '../engine/dealProposals';
 import {
@@ -34,9 +25,7 @@ import {
   forecastMnaImpact
 } from '../engine/mna';
 import { generateRoundEvent } from '../engine/muhtasib';
-import {
-  applyMayorPolicyConstraints
-} from '../engine/politics';
+import { applyMayorPolicyConstraints } from '../engine/politics';
 import { resolveRound } from '../engine/round';
 import type {
   CityId,
@@ -79,6 +68,10 @@ export interface SandboxPresetDraft {
   advertising: number;
 }
 
+export interface AppliedTurnDecisionDraft extends Partial<FirmDecision> {
+  appliedNonce: number;
+}
+
 let uidSeq = 0;
 function nextUid(prefix: string): string {
   uidSeq += 1;
@@ -107,10 +100,10 @@ function isValidFirmDealProposal(
     (Number.isSafeInteger(proposal.amount) && (proposal.amount ?? 0) > 0);
   return Boolean(
     validKind &&
-    typeof proposal.id === 'string' &&
-    proposal.id.length > 0 &&
-    proposal.id.length <= 120 &&
-    proposal.round === state.currentRound &&
+      typeof proposal.id === 'string' &&
+      proposal.id.length > 0 &&
+      proposal.id.length <= 120 &&
+      proposal.round === state.currentRound &&
       proposal.status === 'pending' &&
       proposal.fromFirmId !== proposal.toFirmId &&
       sender &&
@@ -193,7 +186,12 @@ function generateBotChatReply(
       ? `${botFirm.name}: narx bozor va xarajatga qarab belgilanadi. Halol raqobat tarafdorimiz.`
       : `${botFirm.name}: ориентируемся на спрос и свои издержки, придерживаемся честной конкуренции.`;
   }
-  if (lower.includes('слиян') || lower.includes('выкуп') || lower.includes('musharaka') || lower.includes('sotib')) {
+  if (
+    lower.includes('слиян') ||
+    lower.includes('выкуп') ||
+    lower.includes('musharaka') ||
+    lower.includes('sotib')
+  ) {
     return lang === 'uz'
       ? `${botFirm.name}: rasmiy taklif yuboring, iqtisodiy qiymatini hisoblab «Ha/Yo'q» javob beramiz.`
       : `${botFirm.name}: направьте официальную оферту — оценим справедливую стоимость и дадим ответ «Да/Нет».`;
@@ -261,305 +259,6 @@ function applyDealOfferOnHost(gs: GameState, offer: DealOffer): GameState {
   return withOffer;
 }
 
-function applyBankActionOnHost(
-  gs: GameState,
-  actorPlayerId: string,
-  payload: BankActionPayload
-): { nextState: GameState | null; errorKey: string | null } {
-  if (gs.phase !== 'business' && gs.phase !== 'consumer') {
-    return { nextState: null, errorKey: 'game_phase_report' };
-  }
-  const actor = gs.players.find((p) => p.id === actorPlayerId);
-  const firm = gs.firms.find((f) => f.id === actor?.firmId);
-  if (!actor || !firm) return { nextState: null, errorKey: null };
-  const effCity = getEffectiveCityIndustry(gs.settings.cityId, gs.settings.industryId ?? 'bakery');
-  const pendingLedger = gs.pendingBankLedger ?? [];
-
-  if (payload.kind === 'murabaha') {
-    if (firm.status !== 'active') return { nextState: null, errorKey: 'bank_qard_err_bankrupt' };
-    const contract = createMurabahaContract(
-      nextUid(`mur_r${gs.currentRound}`),
-      firm.id,
-      gs.currentRound,
-      payload.units,
-      effCity.avc,
-      payload.installments,
-      gs.policy
-    );
-    if (gs.treasuryBalance < contract.supplierCost) {
-      return { nextState: null, errorKey: 'bank_err_treasury_low' };
-    }
-    const tx = createLedgerTx(
-      nextUid(`tx_mur_buy_r${gs.currentRound}`),
-      gs.currentRound,
-      'murabaha_purchase',
-      `Murabaha: bank purchased ${contract.units} raw units for ${firm.name}`,
-      'ext:treasury',
-      'ext:suppliers',
-      contract.supplierCost
-    );
-    if (!tx) return { nextState: null, errorKey: null };
-    assertLedgerBalanced([tx]);
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        treasuryBalance: gs.treasuryBalance - contract.supplierCost,
-        pendingBankLedger: [...pendingLedger, tx],
-        firms: gs.firms.map((f) =>
-          f.id === firm.id
-            ? {
-                ...f,
-                inventory: f.inventory + contract.units,
-                murabahaContracts: [...f.murabahaContracts, contract]
-              }
-            : f
-        )
-      }
-    };
-  }
-
-  if (payload.kind === 'mudaraba_biz') {
-    if (firm.status !== 'active') return { nextState: null, errorKey: 'bank_qard_err_bankrupt' };
-    const safeAmt = Math.max(100_000, Math.round(payload.amount));
-    if (gs.treasuryBalance < safeAmt) {
-      return { nextState: null, errorKey: 'bank_err_treasury_low' };
-    }
-    const contract = createMudarabaBusinessContract(
-      nextUid(`mud_r${gs.currentRound}`),
-      firm.id,
-      gs.currentRound,
-      safeAmt,
-      gs.policy
-    );
-    const tx = createLedgerTx(
-      nextUid(`tx_mud_inv_r${gs.currentRound}`),
-      gs.currentRound,
-      'mudaraba_invest',
-      `Mudaraba capital invested into ${firm.name}`,
-      'ext:treasury',
-      `firm:${firm.id}`,
-      safeAmt
-    );
-    if (!tx) return { nextState: null, errorKey: null };
-    assertLedgerBalanced([tx]);
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        treasuryBalance: gs.treasuryBalance - safeAmt,
-        pendingBankLedger: [...pendingLedger, tx],
-        firms: gs.firms.map((f) =>
-          f.id === firm.id
-            ? {
-                ...f,
-                cash: f.cash + safeAmt,
-                mudarabaContracts: [...f.mudarabaContracts, contract]
-              }
-            : f
-        )
-      }
-    };
-  }
-
-  if (payload.kind === 'mudaraba_invest') {
-    const safeAmt = Math.max(0, Math.round(payload.amount));
-    if (safeAmt <= 0 || actor.personalCash < safeAmt) {
-      return { nextState: null, errorKey: 'bank_err_wallet_low' };
-    }
-    const tx = createLedgerTx(
-      nextUid(`tx_pmud_in_r${gs.currentRound}`),
-      gs.currentRound,
-      'mudaraba_invest',
-      `${actor.name} invested into Mudaraba account`,
-      `player_wallet:${actor.id}`,
-      'mudaraba_fund:pool',
-      safeAmt
-    );
-    if (!tx) return { nextState: null, errorKey: null };
-    assertLedgerBalanced([tx]);
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        mudarabaPoolBalance: gs.mudarabaPoolBalance + safeAmt,
-        pendingBankLedger: [...pendingLedger, tx],
-        players: gs.players.map((p) =>
-          p.id === actor.id
-            ? {
-                ...p,
-                personalCash: p.personalCash - safeAmt,
-                mudarabaFundBalance: p.mudarabaFundBalance + safeAmt
-              }
-            : p
-        )
-      }
-    };
-  }
-
-  if (payload.kind === 'mudaraba_withdraw') {
-    const safeAmt = Math.min(
-      actor.mudarabaFundBalance,
-      gs.mudarabaPoolBalance,
-      Math.max(0, Math.round(payload.amount))
-    );
-    if (safeAmt <= 0) {
-      return { nextState: null, errorKey: 'bank_err_wallet_low' };
-    }
-    const tx = createLedgerTx(
-      nextUid(`tx_pmud_out_r${gs.currentRound}`),
-      gs.currentRound,
-      'mudaraba_payout',
-      `${actor.name} withdrew from Mudaraba account`,
-      'mudaraba_fund:pool',
-      `player_wallet:${actor.id}`,
-      safeAmt
-    );
-    if (!tx) return { nextState: null, errorKey: null };
-    assertLedgerBalanced([tx]);
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        mudarabaPoolBalance: gs.mudarabaPoolBalance - safeAmt,
-        pendingBankLedger: [...pendingLedger, tx],
-        players: gs.players.map((p) =>
-          p.id === actor.id
-            ? {
-                ...p,
-                personalCash: p.personalCash + safeAmt,
-                mudarabaFundBalance: p.mudarabaFundBalance - safeAmt
-              }
-            : p
-        )
-      }
-    };
-  }
-
-  if (payload.kind === 'ijara') {
-    if (firm.status !== 'active') return { nextState: null, errorKey: 'bank_qard_err_bankrupt' };
-    const contract = createIjaraContract(nextUid(`ij_r${gs.currentRound}`), firm.id, gs.currentRound);
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        firms: gs.firms.map((f) =>
-          f.id === firm.id
-            ? { ...f, ijaraContracts: [...(f.ijaraContracts ?? []), contract] }
-            : f
-        )
-      }
-    };
-  }
-
-  if (payload.kind === 'salam') {
-    if (firm.status !== 'active') return { nextState: null, errorKey: 'bank_qard_err_bankrupt' };
-    const contract = createSalamContract(
-      nextUid(`sal_r${gs.currentRound}`),
-      firm.id,
-      gs.currentRound,
-      payload.units,
-      effCity.avc
-    );
-    if (firm.cash < contract.prepaidAmount) {
-      return { nextState: null, errorKey: 'bank_err_wallet_low' };
-    }
-    const tx = createLedgerTx(
-      nextUid(`tx_sal_r${gs.currentRound}`),
-      gs.currentRound,
-      'salam_prepay',
-      `Salam advance payment for ${contract.units} units by ${firm.name}`,
-      `firm:${firm.id}`,
-      'ext:suppliers',
-      contract.prepaidAmount
-    );
-    if (!tx) return { nextState: null, errorKey: null };
-    assertLedgerBalanced([tx]);
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        pendingBankLedger: [...pendingLedger, tx],
-        firms: gs.firms.map((f) =>
-          f.id === firm.id
-            ? {
-                ...f,
-                cash: f.cash - contract.prepaidAmount,
-                salamContracts: [...(f.salamContracts ?? []), contract]
-              }
-            : f
-        )
-      }
-    };
-  }
-
-  if (payload.kind === 'rahn') {
-    if (firm.status !== 'active' || firm.inventory < payload.units || payload.units <= 0) {
-      return { nextState: null, errorKey: 'bank_err_wallet_low' };
-    }
-    const pledge = createRahnPledge(
-      nextUid(`rahn_r${gs.currentRound}`),
-      firm.id,
-      gs.currentRound,
-      payload.units,
-      effCity.avc
-    );
-    return {
-      errorKey: null,
-      nextState: {
-        ...gs,
-        firms: gs.firms.map((f) =>
-          f.id === firm.id
-            ? { ...f, rahnPledges: [...(f.rahnPledges ?? []), pledge] }
-            : f
-        )
-      }
-    };
-  }
-
-  const eligibility = canRequestQardAlHasan(firm);
-  if (!eligibility.allowed) {
-    return { nextState: null, errorKey: eligibility.reasonKey };
-  }
-  const contract = createQardAlHasanContract(
-    nextUid(`qard_r${gs.currentRound}`),
-    firm.id,
-    gs.currentRound,
-    payload.amount
-  );
-  if (gs.sadaqaPoolBalance < contract.principal) {
-    return { nextState: null, errorKey: 'bank_err_treasury_low' };
-  }
-  const tx = createLedgerTx(
-    nextUid(`tx_qard_iss_r${gs.currentRound}`),
-    gs.currentRound,
-    'qard_issue',
-    `Qard al-Hasan issued to ${firm.name}`,
-    'ext:sadaqa_fund',
-    `firm:${firm.id}`,
-    contract.principal
-  );
-  if (!tx) return { nextState: null, errorKey: null };
-  assertLedgerBalanced([tx]);
-  return {
-    errorKey: null,
-    nextState: {
-      ...gs,
-      sadaqaPoolBalance: gs.sadaqaPoolBalance - contract.principal,
-      pendingBankLedger: [...pendingLedger, tx],
-      firms: gs.firms.map((f) =>
-        f.id === firm.id
-          ? {
-              ...f,
-              cash: f.cash + contract.principal,
-              qardContracts: [...f.qardContracts, contract]
-            }
-          : f
-      )
-    }
-  };
-}
-
 interface AppStoreState {
   route: AppRoute;
   language: Language;
@@ -572,7 +271,7 @@ interface AppStoreState {
 
   localPlayerId: string;
   sandboxDraft: SandboxPresetDraft;
-  appliedToTurnDecision: Partial<FirmDecision> | null;
+  appliedToTurnDecision: AppliedTurnDecisionDraft | null;
 
   gameState: GameState | null;
   lastActionError: string | null;
@@ -696,14 +395,30 @@ export const useAppStore = create<AppStoreState>()(
       setTutorialModalOpen: (tutorialModalOpen) => set({ tutorialModalOpen }),
       setSandboxDraft: (draft) =>
         set((s) => ({ sandboxDraft: { ...s.sandboxDraft, ...draft } })),
-      applySandboxToTurn: (price, quantity, advertising) =>
-        set({
-          appliedToTurnDecision: {
-            price: Math.round(price),
-            quantity: Math.round(quantity),
-            advertising: Math.round(advertising)
-          }
-        }),
+      applySandboxToTurn: (price, quantity, advertising) => {
+        uidSeq += 1;
+        const draft: AppliedTurnDecisionDraft = {
+          price: Math.round(price),
+          quantity: Math.round(quantity),
+          advertising: Math.round(advertising),
+          appliedNonce: uidSeq
+        };
+        set({ appliedToTurnDecision: draft });
+
+        const gs = get().gameState;
+        const pid = get().localPlayerId;
+        if (!gs || !pid) return;
+        const me = gs.players.find((p) => p.id === pid);
+        const myFirm = gs.firms.find((f) => f.id === me?.firmId);
+        if (!me || !myFirm) return;
+        const baseDecision = gs.pendingDecisions[myFirm.id] ?? myFirm.lastDecision;
+        get().updateLiveDecision({
+          ...baseDecision,
+          price: draft.price ?? baseDecision.price,
+          quantity: draft.quantity ?? baseDecision.quantity,
+          advertising: draft.advertising ?? baseDecision.advertising
+        });
+      },
       clearAppliedDecision: () => set({ appliedToTurnDecision: null }),
       clearActionError: () => set({ lastActionError: null }),
 
@@ -713,7 +428,7 @@ export const useAppStore = create<AppStoreState>()(
         const roomSettings = {
           ...settings,
           totalRounds: 5 as const,
-          electionsEnabled: get().onlineMode
+          electionsEnabled: settings.electionsEnabled ?? get().onlineMode
         };
         const created = await transport.createRoom(roomSettings, pid, playerName, firmName);
         if (get().onlineMode && isSupabaseConfigured) {
@@ -865,7 +580,7 @@ export const useAppStore = create<AppStoreState>()(
           set({ gameState: updated });
           localTransport.broadcastState(updated);
         } else if (msg.type === 'BANK_ACTION') {
-          const res = applyBankActionOnHost(gs, msg.playerId, msg.payload);
+          const res = applyBankAction(gs, msg.playerId, msg.payload);
           if (res.nextState) {
             set({ gameState: res.nextState });
             localTransport.broadcastState(res.nextState);
@@ -978,7 +693,7 @@ export const useAppStore = create<AppStoreState>()(
             ...gs,
             dealProposals: (gs.dealProposals ?? []).map((item) =>
               item.id === proposal.id
-                ? { ...item, status: msg.accepted ? 'accepted' as const : 'rejected' as const }
+                ? { ...item, status: msg.accepted ? ('accepted' as const) : ('rejected' as const) }
                 : item
             )
           };
@@ -1126,10 +841,7 @@ export const useAppStore = create<AppStoreState>()(
           return;
         }
 
-        if (
-          forceAdvance &&
-          !isRoundTimerExpired(gs.phaseDeadlineMs)
-        ) return;
+        if (forceAdvance && !isRoundTimerExpired(gs.phaseDeadlineMs)) return;
 
         const nextPending = { ...gs.pendingDecisions };
         if (!gs.readyPlayerIds.includes(pid) || !forceAdvance) {
@@ -1334,7 +1046,9 @@ export const useAppStore = create<AppStoreState>()(
           !gs ||
           gs.phase !== 'consumer' ||
           !isRoundTimerExpired(gs.phaseDeadlineMs)
-        ) return;
+        ) {
+          return;
+        }
 
         if (get().onlineMode && isSupabaseConfigured) {
           const transport = getActiveTransport(true);
@@ -1356,26 +1070,23 @@ export const useAppStore = create<AppStoreState>()(
         for (const f of gs.firms) {
           if (f.status !== 'active') continue;
           if (f.isBot) {
-            completeDecisions[f.id] = gs.pendingDecisions[f.id] ?? decideBotFirmMove(
-              f,
-              gs.firms,
-              effCity,
-              gs.currentRound,
-              gs.settings.seed,
-              gs.settings.botDifficulty
-            );
+            completeDecisions[f.id] =
+              gs.pendingDecisions[f.id] ??
+              decideBotFirmMove(
+                f,
+                gs.firms,
+                effCity,
+                gs.currentRound,
+                gs.settings.seed,
+                gs.settings.botDifficulty
+              );
           } else if (!completeDecisions[f.id]) {
             completeDecisions[f.id] = { ...f.lastDecision };
           }
         }
 
         const result = resolveRound(gs, completeDecisions, gs.pendingPurchases);
-        const bankTxs = (gs.pendingBankLedger ?? []).filter((t) => t.round === gs.currentRound);
-        const mergedReport = {
-          ...result.report,
-          ledger: [...bankTxs, ...result.report.ledger]
-        };
-        assertLedgerBalanced(mergedReport.ledger);
+        assertLedgerBalanced(result.report.ledger);
 
         const nextDealOffers = (gs.dealOffers ?? []).map((o) =>
           o.status === 'pending' && gs.currentRound >= o.expiresRound
@@ -1383,7 +1094,7 @@ export const useAppStore = create<AppStoreState>()(
             : o
         );
 
-        const nextReports = [...gs.reports, mergedReport];
+        const nextReports = [...gs.reports, result.report];
         const isLastRound = gs.currentRound >= gs.settings.totalRounds;
         const electionState = isLastRound
           ? null
@@ -1420,7 +1131,7 @@ export const useAppStore = create<AppStoreState>()(
               round: gs.currentRound,
               type: 'ROUND_RESOLVED',
               timestamp: Date.now(),
-              payload: { gdp: mergedReport.macro.gdp }
+              payload: { gdp: result.report.macro.gdp }
             }
           ]
         };
@@ -1800,7 +1511,7 @@ export const useAppStore = create<AppStoreState>()(
           ...gs,
           dealProposals: (gs.dealProposals ?? []).map((item) =>
             item.id === proposal.id
-              ? { ...item, status: accepted ? 'accepted' as const : 'rejected' as const }
+              ? { ...item, status: accepted ? ('accepted' as const) : ('rejected' as const) }
               : item
           )
         };
@@ -1935,11 +1646,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -1959,11 +1678,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -1983,11 +1710,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -2007,11 +1742,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -2031,11 +1774,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -2055,11 +1806,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -2079,11 +1838,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -2103,11 +1870,19 @@ export const useAppStore = create<AppStoreState>()(
           return true;
         }
         if (!me.isHost) {
-          localTransport.sendMessage({ type: 'BANK_ACTION', roomCode: gs.settings.roomCode, playerId: pid, payload });
+          void localTransport.sendMessage({
+            type: 'BANK_ACTION',
+            roomCode: gs.settings.roomCode,
+            playerId: pid,
+            payload
+          });
           return true;
         }
         const res = applyBankAction(gs, pid, payload);
-        if (!res.nextState) { set({ lastActionError: res.errorKey }); return false; }
+        if (!res.nextState) {
+          set({ lastActionError: res.errorKey });
+          return false;
+        }
         set({ gameState: res.nextState, lastActionError: null });
         localTransport.broadcastState(res.nextState);
         return true;
@@ -2198,7 +1973,11 @@ export const useAppStore = create<AppStoreState>()(
         const transport = getActiveTransport(get().onlineMode);
         if ((get().onlineMode && isSupabaseConfigured) || !me?.isHost) {
           reportRemoteFailure(
-            transport.sendMessage({ type: 'TEACHER_CONTROL', roomCode: gs.settings.roomCode, shock }),
+            transport.sendMessage({
+              type: 'TEACHER_CONTROL',
+              roomCode: gs.settings.roomCode,
+              shock
+            }),
             () => set({ lastActionError: 'online_action_failed' })
           );
           return;

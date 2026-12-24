@@ -55,26 +55,22 @@ export const GameRoomPage: React.FC = () => {
   const myFirm = gameState?.firms.find(
     (f) => f.id === me?.firmId || f.musharakaShares?.some((s) => s.playerId === me?.id)
   );
-  const activeHumanPlayers = gameState?.players.filter(
-    (player) => !player.isBot
-  ) ?? [];
+  const activeHumanPlayers = gameState?.players.filter((player) => !player.isBot) ?? [];
   const nextRoundReadyIds = gameState?.nextRoundReadyPlayerIds ?? [];
   const restartReadyIds = gameState?.restartReadyPlayerIds ?? [];
   const currentEvent = gameState?.activeEvents?.find((e) => e.round === gameState.currentRound);
   const isRoundActive = gameState?.phase === 'business' || gameState?.phase === 'consumer';
+
   const city = useMemo(
-    () => gameState
-      ? getEffectiveCityIndustry(
-        gameState.settings.cityId,
-        gameState.settings.industryId ?? 'bakery',
-        currentEvent?.costMultiplier ?? 1.0
-      )
-      : getEffectiveCityIndustry('tashkent', 'bakery'),
-    [
-      gameState?.settings.cityId,
-      gameState?.settings.industryId,
-      currentEvent?.costMultiplier
-    ]
+    () =>
+      gameState
+        ? getEffectiveCityIndustry(
+            gameState.settings.cityId,
+            gameState.settings.industryId ?? 'bakery',
+            currentEvent?.costMultiplier ?? 1.0
+          )
+        : getEffectiveCityIndustry('tashkent', 'bakery'),
+    [gameState?.settings.cityId, gameState?.settings.industryId, currentEvent?.costMultiplier]
   );
 
   const [price, setPrice] = useState(city.priceRef);
@@ -91,6 +87,7 @@ export const GameRoomPage: React.FC = () => {
   const [quizAnswer, setQuizAnswer] = useState<string | null>(null);
 
   const syncedTurnKeyRef = useRef<string>('');
+  const lastAppliedNonceRef = useRef<number>(0);
   const timeoutHandledRef = useRef<string>('');
   const marketSnapshotRef = useRef<Omit<LiveMarketTick, 'timestamp'> | null>(null);
 
@@ -116,33 +113,10 @@ export const GameRoomPage: React.FC = () => {
     updateBotLiveDecisions
   ]);
 
+  // 1) Sync initial sliders once per (round, firmId)
   useEffect(() => {
     if (!myFirm || !gameState || !me) return;
     const turnKey = `${gameState.currentRound}-${myFirm.id}`;
-
-    if (appliedToTurnDecision) {
-      if (appliedToTurnDecision.price !== undefined) {
-        setPrice(getEffectivePrice(appliedToTurnDecision.price, gameState.policy));
-      }
-      if (appliedToTurnDecision.quantity !== undefined) setQuantity(appliedToTurnDecision.quantity);
-      if (appliedToTurnDecision.advertising !== undefined) {
-        setAdvertising(appliedToTurnDecision.advertising);
-      }
-      const currentDecision = gameState.pendingDecisions[myFirm.id] ?? myFirm.lastDecision;
-      setQuality(currentDecision.quality || 1.0);
-      setDeclaredQuality(currentDecision.declaredQuality ?? currentDecision.quality ?? 1.0);
-      updateLiveDecision({
-        ...currentDecision,
-        ...appliedToTurnDecision,
-        price: getEffectivePrice(appliedToTurnDecision.price ?? price, gameState.policy),
-        quantity: appliedToTurnDecision.quantity ?? quantity,
-        advertising: appliedToTurnDecision.advertising ?? advertising
-      });
-      syncedTurnKeyRef.current = turnKey;
-      clearAppliedDecision();
-      return;
-    }
-
     if (syncedTurnKeyRef.current !== turnKey) {
       syncedTurnKeyRef.current = turnKey;
       const decision = gameState.pendingDecisions[myFirm.id] ?? myFirm.lastDecision;
@@ -154,17 +128,41 @@ export const GameRoomPage: React.FC = () => {
       setConfirmedDecision(gameState.readyPlayerIds.includes(me.id) ? { ...decision } : null);
       setQuizAnswer(null);
     }
-  }, [
-    gameState?.currentRound,
-    myFirm?.id,
-    myFirm?.lastDecision,
-    appliedToTurnDecision,
-    price,
-    quantity,
-    advertising,
-    updateLiveDecision,
-    clearAppliedDecision
-  ]);
+  }, [gameState?.currentRound, myFirm?.id, me?.id]);
+
+  // 2) Apply Sandbox draft every time user clicks "Apply to turn" (1st, 2nd, Nth time in same round)
+  useEffect(() => {
+    if (!appliedToTurnDecision || !myFirm || !gameState) return;
+    if (lastAppliedNonceRef.current === appliedToTurnDecision.appliedNonce) return;
+    lastAppliedNonceRef.current = appliedToTurnDecision.appliedNonce;
+
+    const currentDecision = gameState.pendingDecisions[myFirm.id] ?? myFirm.lastDecision;
+    const nextPrice = getEffectivePrice(
+      appliedToTurnDecision.price ?? currentDecision.price,
+      gameState.policy
+    );
+    const nextQuantity = appliedToTurnDecision.quantity ?? currentDecision.quantity;
+    const nextAdvertising = appliedToTurnDecision.advertising ?? currentDecision.advertising;
+    const nextQuality = currentDecision.quality || 1.0;
+    const nextDeclaredQuality = currentDecision.declaredQuality ?? nextQuality;
+
+    syncedTurnKeyRef.current = `${gameState.currentRound}-${myFirm.id}`;
+    setPrice(nextPrice);
+    setQuantity(nextQuantity);
+    setAdvertising(nextAdvertising);
+    setQuality(nextQuality);
+    setDeclaredQuality(nextDeclaredQuality);
+
+    updateLiveDecision({
+      ...currentDecision,
+      price: nextPrice,
+      quantity: nextQuantity,
+      advertising: nextAdvertising,
+      quality: nextQuality,
+      declaredQuality: nextDeclaredQuality
+    });
+    clearAppliedDecision();
+  }, [appliedToTurnDecision, myFirm, gameState, updateLiveDecision, clearAppliedDecision]);
 
   useEffect(() => {
     if (!myFirm || !gameState || gameState.phase !== 'consumer' || confirmedDecision) return;
@@ -251,7 +249,11 @@ export const GameRoomPage: React.FC = () => {
         const ijaraBonus = (f.ijaraContracts ?? [])
           .filter((ij) => ij.active && ij.roundsRemaining > 0)
           .reduce((s, ij) => s + ij.capacityBonus, 0);
-        const produced = Math.min(f.capacity + ijaraBonus, maxAff, Math.max(0, Math.round(decision.quantity)));
+        const produced = Math.min(
+          f.capacity + ijaraBonus,
+          maxAff,
+          Math.max(0, Math.round(decision.quantity))
+        );
         const alreadyBought = gameState.pendingPurchases
           .filter((o) => o.targetFirmId === f.id)
           .reduce((s, o) => s + o.quantity, 0);
@@ -315,22 +317,25 @@ export const GameRoomPage: React.FC = () => {
                   gameState.settings.botDifficulty
                 )
               : firm.lastDecision);
+        const ijaraCap = (firm.ijaraContracts ?? [])
+          .filter((ij) => ij.active && ij.roundsRemaining > 0)
+          .reduce((sum, ij) => sum + ij.capacityBonus, 0);
         return {
           firm,
           decision,
+          effectiveCap: firm.capacity + ijaraCap,
           demandInput: {
             firmId: firm.id,
             price: decision.price,
             effectivePrice: getEffectivePrice(decision.price, gameState.policy),
             advertising: decision.advertising,
             adStockPrev: firm.adStock,
-            quality: decision.quality,
-            availableStock: firm.inventory + Math.min(
-              Math.max(0, decision.quantity),
-              firm.capacity
-            ),
+            quality: decision.declaredQuality ?? decision.quality,
+            availableStock:
+              firm.inventory +
+              Math.min(Math.max(0, decision.quantity), firm.capacity + ijaraCap),
             fixedCost: city.fixedCost,
-            avc: city.avc
+            avc: Math.round(city.avc * (decision.quality || 1.0))
           }
         };
       });
@@ -341,18 +346,21 @@ export const GameRoomPage: React.FC = () => {
       gameState.policy,
       gameState.currentRound,
       gameState.settings.firmCount,
-      { demandMultiplier: currentEvent?.demandMultiplier ?? 1 }
+      {
+        priceRef: city.priceRef,
+        budgetShare: city.budgetShare,
+        demandMultiplier: currentEvent?.demandMultiplier ?? 1
+      }
     );
     const ownInput = demandInputs.find((entry) => entry.firm.id === myFirm.id);
     if (!ownInput) return null;
-    const averagePrice = demandInputs.length > 0
-      ? demandInputs.reduce((sum, entry) => sum + entry.demandInput.effectivePrice, 0) / demandInputs.length
-      : ownInput.demandInput.effectivePrice;
+    const averagePrice =
+      demandInputs.length > 0
+        ? demandInputs.reduce((sum, entry) => sum + entry.demandInput.effectivePrice, 0) /
+          demandInputs.length
+        : ownInput.demandInput.effectivePrice;
 
-    const produced = Math.min(
-      Math.max(0, ownInput.decision.quantity),
-      myFirm.capacity
-    );
+    const produced = Math.min(Math.max(0, ownInput.decision.quantity), ownInput.effectiveCap);
     const stockAvailable = myFirm.inventory + produced;
     const pendingPurchases = gameState.pendingPurchases
       .filter((order) => order.targetFirmId === myFirm.id)
@@ -363,18 +371,20 @@ export const GameRoomPage: React.FC = () => {
     );
     const effectivePrice = ownInput.demandInput.effectivePrice;
     const revenue = expectedSales * effectivePrice;
-    const rawCost = produced * city.avc;
+    const unitAvc = Math.round(city.avc * (ownInput.decision.quality || 1.0));
+    const rawCost = produced * unitAvc;
     const advertisingCost = Math.max(0, ownInput.decision.advertising);
-    const storageCost = Math.floor(stockAvailable * city.avc * 0.02);
+    const unsoldEstimate = Math.max(0, stockAvailable - expectedSales);
+    const storageCost = unsoldEstimate * city.storageCostPerUnit;
     const ijaraRent = (myFirm.ijaraContracts ?? [])
+      .filter((ij) => ij.active && ij.roundsRemaining > 0)
       .reduce((sum, contract) => sum + contract.rentPerRound, 0);
     const ijaraPaid = Math.min(myFirm.cash, ijaraRent);
     const salesTax = Math.floor(revenue * (gameState.policy.salesTaxRate ?? 0));
     const preTaxProfit =
       revenue - rawCost - city.fixedCost - advertisingCost - storageCost - ijaraPaid - salesTax;
-    const profitTax = preTaxProfit > 0
-      ? Math.floor(preTaxProfit * gameState.policy.profitTaxRate)
-      : 0;
+    const profitTax =
+      preTaxProfit > 0 ? Math.floor(preTaxProfit * gameState.policy.profitTaxRate) : 0;
 
     return {
       expectedDemand: demandByFirm[myFirm.id] ?? 0,
@@ -429,7 +439,13 @@ export const GameRoomPage: React.FC = () => {
   }, [gameState?.currentRound, gameState?.isPaused, isRoundActive, pushMarketTick]);
 
   useEffect(() => {
-    if (!gameState || (gameState.phase !== 'business' && gameState.phase !== 'consumer') || gameState.isPaused) return;
+    if (
+      !gameState ||
+      (gameState.phase !== 'business' && gameState.phase !== 'consumer') ||
+      gameState.isPaused
+    ) {
+      return;
+    }
     if (marketSnapshot) pushMarketTick(marketSnapshot);
   }, [marketSnapshot, isRoundActive, gameState?.currentRound, pushMarketTick]);
 
@@ -465,26 +481,24 @@ export const GameRoomPage: React.FC = () => {
   };
   const hasUnconfirmedChanges = Boolean(
     confirmedDecision &&
-    (
-      confirmedDecision.price !== draftDecision.price ||
-      confirmedDecision.quantity !== draftDecision.quantity ||
-      confirmedDecision.advertising !== draftDecision.advertising ||
-      confirmedDecision.quality !== draftDecision.quality ||
-      confirmedDecision.declaredQuality !== draftDecision.declaredQuality
-    )
+      (confirmedDecision.price !== draftDecision.price ||
+        confirmedDecision.quantity !== draftDecision.quantity ||
+        confirmedDecision.advertising !== draftDecision.advertising ||
+        confirmedDecision.quality !== draftDecision.quality ||
+        confirmedDecision.declaredQuality !== draftDecision.declaredQuality)
   );
   const priceFloor = Math.round(city.avc * 0.8);
-  const priceCeiling = gameState.policy.priceCeilingEnabled && gameState.policy.priceCeiling
-    ? Math.round(gameState.policy.priceCeiling)
-    : null;
+  const priceCeiling =
+    gameState.policy.priceCeilingEnabled && gameState.policy.priceCeiling
+      ? Math.round(gameState.policy.priceCeiling)
+      : null;
   const priceMax = Math.max(
     1,
     Math.min(city.priceRef * 3, priceCeiling ?? Number.MAX_SAFE_INTEGER)
   );
   const priceMin = Math.min(priceFloor, priceMax);
-  const isDecisionWindowOpen = isRoundActive &&
-    !gameState.isPaused &&
-    !isRoundTimerExpired(gameState.phaseDeadlineMs);
+  const isDecisionWindowOpen =
+    isRoundActive && !gameState.isPaused && !isRoundTimerExpired(gameState.phaseDeadlineMs);
   const latestReport = gameState.reports[gameState.reports.length - 1];
   const myRoundReport = latestReport?.firmReports.find((r) => r.firmId === myFirm.id);
   const myStatements =
@@ -547,7 +561,9 @@ export const GameRoomPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => { void leaveRoom(); }}
+          onClick={() => {
+            void leaveRoom();
+          }}
           className="touch-target w-full rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-textSecondary"
         >
           {t.game_btn_leave_room}
@@ -664,6 +680,7 @@ export const GameRoomPage: React.FC = () => {
               </button>
             ))}
           </nav>
+
           <div className={`lg:col-span-4 space-y-3 ${mobileMarketPanel === 'controls' ? 'block' : 'hidden'} lg:block`}>
             <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
               <div className="font-bold text-sm text-accent">{myFirm.name}</div>
@@ -725,25 +742,10 @@ export const GameRoomPage: React.FC = () => {
                   <div><span className="text-textSecondary">{t.game_est_fixed}:</span> <strong>{formatUzs(city.fixedCost, lang)}</strong></div>
                 </div>
 
-                {gameState.phase === 'consumer' && (
-                  <button
-                    type="button"
-                    disabled={!isDecisionWindowOpen}
-                    onClick={() => {
-                      playSfx('confirm', sfxEnabled);
-                      setConfirmedDecision(draftDecision);
-                      publishLiveDecision({});
-                    }}
-                    className="touch-target w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accentText hover:bg-accentHover disabled:opacity-50"
-                  >
-                    {hasUnconfirmedChanges ? t.game_btn_confirm_changes : t.game_btn_apply_live}
-                  </button>
-                )}
-
-                {gameState.phase === 'business' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
+                    disabled={!isDecisionWindowOpen}
                     onClick={() => {
                       playSfx('click', sfxEnabled);
                       setSandboxDraft({
@@ -756,33 +758,48 @@ export const GameRoomPage: React.FC = () => {
                       });
                       setRoute('sandbox');
                     }}
-                    className="touch-target px-4 py-2.5 rounded-xl border border-accent text-accent font-semibold text-sm flex items-center justify-center gap-2 hover:bg-surfaceAlt"
+                    className="touch-target px-4 py-2.5 rounded-xl border border-accent text-accent font-semibold text-sm flex items-center justify-center gap-2 hover:bg-surfaceAlt disabled:opacity-40"
                   >
                     <IconChartBar className="w-4 h-4" />
                     <span>{t.game_btn_to_sandbox}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={!isDecisionWindowOpen}
-                    onClick={() => {
-                      playSfx('confirm', sfxEnabled);
-                      setConfirmedDecision(draftDecision);
-                      void submitBusinessDecision(draftDecision);
-                    }}
-                    className="touch-target px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText font-semibold text-sm"
-                  >
-                    {alreadySubmittedBiz
-                      ? hasUnconfirmedChanges
-                        ? t.game_btn_confirm_changes
-                        : t.game_live_ready
-                      : t.game_btn_submit_biz}
-                  </button>
+                  {gameState.phase === 'consumer' ? (
+                    <button
+                      type="button"
+                      disabled={!isDecisionWindowOpen}
+                      onClick={() => {
+                        playSfx('confirm', sfxEnabled);
+                        setConfirmedDecision(draftDecision);
+                        publishLiveDecision({});
+                      }}
+                      className="touch-target rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accentText hover:bg-accentHover disabled:opacity-50"
+                    >
+                      {hasUnconfirmedChanges ? t.game_btn_confirm_changes : t.game_btn_apply_live}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!isDecisionWindowOpen}
+                      onClick={() => {
+                        playSfx('confirm', sfxEnabled);
+                        setConfirmedDecision(draftDecision);
+                        void submitBusinessDecision(draftDecision);
+                      }}
+                      className="touch-target px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText font-semibold text-sm disabled:opacity-50"
+                    >
+                      {alreadySubmittedBiz
+                        ? hasUnconfirmedChanges
+                          ? t.game_btn_confirm_changes
+                          : t.game_live_ready
+                        : t.game_btn_submit_biz}
+                    </button>
+                  )}
                 </div>
-                )}
               </>
             )}
           </div>
+
           <section className={`space-y-3 lg:col-span-8 ${mobileMarketPanel === 'map' ? 'block' : 'hidden'} lg:block`}>
             {gameState.phase === 'consumer' && (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -793,12 +810,12 @@ export const GameRoomPage: React.FC = () => {
             )}
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-3 sm:p-4">
               <h2 className="font-bold text-sm">{t.game_buy_from_others}</h2>
-            <CityMapPanel
-              offers={consumerSnapshot.firmOffers}
-              gameState={gameState}
-              lang={lang}
-              onSelectFirm={(id) => setSelectedFirmId(id)}
-            />
+              <CityMapPanel
+                offers={consumerSnapshot.firmOffers}
+                gameState={gameState}
+                lang={lang}
+                onSelectFirm={(id) => setSelectedFirmId(id)}
+              />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {consumerSnapshot.firmOffers.map((offer) => (
                   <button
@@ -825,9 +842,9 @@ export const GameRoomPage: React.FC = () => {
             )}
           </section>
           {(isDesktopLayout || mobileMarketPanel === 'chart') && (
-          <section className="lg:col-span-12">
-            <LiveMarketChart ticks={marketTicks} lang={lang} />
-          </section>
+            <section className="lg:col-span-12">
+              <LiveMarketChart ticks={marketTicks} lang={lang} />
+            </section>
           )}
         </div>
       )}
@@ -846,7 +863,6 @@ export const GameRoomPage: React.FC = () => {
             </div>
           )}
 
-          {/* Stage 3 Learning Layer: Round Breakdown + Statements + Mini Quiz */}
           {gameState.settings.learningMode && myRoundReport && myStatements && (
             <div className="bg-surface border border-accent rounded-2xl p-4 space-y-4">
               <div className="font-bold text-sm text-accent flex items-center gap-1.5">
@@ -858,9 +874,9 @@ export const GameRoomPage: React.FC = () => {
                   <div>{t.game_rep_elasticity}: <strong>{myRoundReport.numericalElasticity}</strong></div>
                   <div className="text-textSecondary mt-1">{t.game_rep_best_price}: <strong>{formatUzs(myRoundReport.bestPriceEstimate, lang)}</strong> ({formatUzsCompact(myRoundReport.bestPriceExpectedProfit, lang)})</div>
                 </div>
-                <div className="p-3 rounded-xl bg-surfaceAlt border border-border">
+                <div className="p-3 rounded-xl bg-surfaceAlt border border-border sm:col-span-2">
                   <div className="font-bold mb-1">{t.learn_quiz_title}</div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => setQuizAnswer('correct')} className="px-2.5 py-1 rounded bg-surface border border-border hover:border-accent">
                       {lang === 'uz' ? 'Elastiklik > 1 -> narx pasayishi tushumni oshiradi' : 'При |E| > 1 снижение цены растит выручку'}
                     </button>

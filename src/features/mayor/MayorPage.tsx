@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NumberInput } from '../../components/NumberInput';
 import { IconScale } from '../../components/Icons';
 import { createDefaultPolicy } from '../../engine/bots';
@@ -29,6 +29,25 @@ export const MayorPage: React.FC = () => {
   const [mudBankPct, setMudBankPct] = useState(Math.round(policy.mudarabaBankShare * 100));
   const [savedNotice, setSavedNotice] = useState(false);
 
+  useEffect(() => {
+    setTaxPct(Math.round(policy.profitTaxRate * 100));
+    setSalesTaxPct(Math.round((policy.salesTaxRate ?? 0) * 100));
+    setCeilingEnabled(policy.priceCeilingEnabled);
+    setCeilingVal(policy.priceCeiling ?? 5_500);
+    setSubsidyVal(policy.residentSubsidy);
+    setMurMarkup(policy.murabahaMarkupPerUnit);
+    setMudBankPct(Math.round(policy.mudarabaBankShare * 100));
+    setSavedNotice(false);
+  }, [
+    policy.profitTaxRate,
+    policy.salesTaxRate,
+    policy.priceCeilingEnabled,
+    policy.priceCeiling,
+    policy.residentSubsidy,
+    policy.murabahaMarkupPerUnit,
+    policy.mudarabaBankShare
+  ]);
+
   const election = gameState?.electionState;
 
   return (
@@ -49,39 +68,37 @@ export const MayorPage: React.FC = () => {
           </div>
 
           {election.status === 'voting' ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {election.candidates.map((cand) => {
-                  const voted = me && election.humanVotes[me.id] === cand.playerId;
-                  return (
-                    <div
-                      key={cand.playerId}
-                      className={`p-3.5 rounded-xl border space-y-2 text-xs ${
-                        voted ? 'border-accent bg-surfaceAlt ring-2 ring-accent/20' : 'border-border bg-surfaceAlt'
-                      }`}
-                    >
-                      <div className="font-bold text-sm flex justify-between">
-                        <span>{cand.name}</span>
-                        <span>{Math.round(cand.proposedTaxRate * 100)}% tax</span>
-                      </div>
-                      <p className="text-textSecondary">{lang === 'uz' ? cand.programUz : cand.programRu}</p>
-                      <div>{t.game_subsidy_short}: <strong>{formatUzs(cand.proposedSubsidy, lang)}</strong></div>
-                      <button
-                        type="button"
-                        disabled={!me || me.isBot}
-                        onClick={() => {
-                          playSfx('click', sfxEnabled);
-                          castElectionVote(cand.playerId);
-                        }}
-                        className="w-full touch-target px-3 rounded-lg bg-accent text-accentText font-semibold disabled:opacity-50"
-                      >
-                        {voted ? t.mayor_voted_badge : t.mayor_vote_btn}
-                      </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {election.candidates.map((cand) => {
+                const voted = me && election.humanVotes[me.id] === cand.playerId;
+                return (
+                  <div
+                    key={cand.playerId}
+                    className={`p-3.5 rounded-xl border space-y-2 text-xs ${
+                      voted ? 'border-accent bg-surfaceAlt ring-2 ring-accent/20' : 'border-border bg-surfaceAlt'
+                    }`}
+                  >
+                    <div className="font-bold text-sm flex justify-between">
+                      <span>{cand.name}</span>
+                      <span>{Math.round(cand.proposedTaxRate * 100)}% tax</span>
                     </div>
-                  );
-                })}
-              </div>
-            </>
+                    <p className="text-textSecondary">{lang === 'uz' ? cand.programUz : cand.programRu}</p>
+                    <div>{t.game_subsidy_short}: <strong>{formatUzs(cand.proposedSubsidy, lang)}</strong></div>
+                    <button
+                      type="button"
+                      disabled={!me || me.isBot}
+                      onClick={() => {
+                        playSfx('click', sfxEnabled);
+                        castElectionVote(cand.playerId);
+                      }}
+                      className="w-full touch-target px-3 rounded-lg bg-accent text-accentText font-semibold disabled:opacity-50"
+                    >
+                      {voted ? t.mayor_voted_badge : t.mayor_vote_btn}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="p-3 rounded-xl bg-surfaceAlt border border-border text-sm font-semibold">
               {t.mayor_winner_banner}:{' '}

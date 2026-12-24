@@ -19,6 +19,7 @@ import {
   calculateGrowthAndInflation
 } from '../../engine/calculators';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
+import { isRoundTimerExpired } from '../../engine/timer';
 import type { CityId } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
@@ -53,7 +54,12 @@ export const SandboxPage: React.FC = () => {
 
   const [toast, setToast] = useState(false);
 
-  const canApplyToTurn = Boolean(gameState && (gameState.phase === 'business' || gameState.phase === 'consumer'));
+  const canApplyToTurn = Boolean(
+    gameState &&
+      (gameState.phase === 'business' || gameState.phase === 'consumer') &&
+      !gameState.isPaused &&
+      !isRoundTimerExpired(gameState.phaseDeadlineMs)
+  );
 
   const be = useMemo(
     () =>
@@ -598,7 +604,6 @@ export const SandboxPage: React.FC = () => {
                 </div>
               </div>
             )}
-
           </div>
         </div>
       )}

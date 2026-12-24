@@ -128,41 +128,6 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
       }
     }
 
-    for (const offer of offers) {
-      const previousFirmReport = latestReport?.firmReports.find((item) => item.firmId === offer.firm.id);
-      if (previousFirmReport && previousFirmReport.effectivePrice !== offer.effectivePrice) {
-        eventItems.push({
-          id: `current-price-${gameState.currentRound}-${offer.firm.id}`,
-          round: gameState.currentRound,
-          label: t.game_map_price_change,
-          detail: `${offer.owner?.name ?? offer.firm.name} · ${offer.firm.name}: ${formatUzs(offer.effectivePrice, lang)}`,
-          tone: 'text-accent'
-        });
-      }
-      if (offer.stock === 0) {
-        eventItems.push({
-          id: `current-shortage-${gameState.currentRound}-${offer.firm.id}`,
-          round: gameState.currentRound,
-          label: t.game_map_shortage,
-          detail: offer.firm.name,
-          tone: 'text-danger'
-        });
-      }
-    }
-
-    const currentMarketEvent = (gameState.activeEvents ?? []).find(
-      (event) => event.round === gameState.currentRound
-    );
-    if (currentMarketEvent) {
-      eventItems.push({
-        id: `current-market-event-${currentMarketEvent.id}`,
-        round: currentMarketEvent.round,
-        label: t.game_event_banner,
-        detail: lang === 'uz' ? currentMarketEvent.titleUz : currentMarketEvent.titleRu,
-        tone: 'text-warning'
-      });
-    }
-
     if (latestReport.event) {
       eventItems.push({
         id: `market-event-${latestReport.event.id}`,
@@ -172,6 +137,41 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
         tone: 'text-warning'
       });
     }
+  }
+
+  for (const offer of offers) {
+    const previousFirmReport = latestReport?.firmReports.find((item) => item.firmId === offer.firm.id);
+    if (previousFirmReport && previousFirmReport.effectivePrice !== offer.effectivePrice) {
+      eventItems.push({
+        id: `current-price-${gameState.currentRound}-${offer.firm.id}`,
+        round: gameState.currentRound,
+        label: t.game_map_price_change,
+        detail: `${offer.owner?.name ?? offer.firm.name} · ${offer.firm.name}: ${formatUzs(offer.effectivePrice, lang)}`,
+        tone: 'text-accent'
+      });
+    }
+    if (offer.stock === 0) {
+      eventItems.push({
+        id: `current-shortage-${gameState.currentRound}-${offer.firm.id}`,
+        round: gameState.currentRound,
+        label: t.game_map_shortage,
+        detail: offer.firm.name,
+        tone: 'text-danger'
+      });
+    }
+  }
+
+  const currentMarketEvent = (gameState.activeEvents ?? []).find(
+    (event) => event.round === gameState.currentRound
+  );
+  if (currentMarketEvent) {
+    eventItems.push({
+      id: `current-market-event-${currentMarketEvent.id}`,
+      round: currentMarketEvent.round,
+      label: t.game_event_banner,
+      detail: lang === 'uz' ? currentMarketEvent.titleUz : currentMarketEvent.titleRu,
+      tone: 'text-warning'
+    });
   }
 
   if (gameState.pendingPolicyNextRound) {

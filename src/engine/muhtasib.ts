@@ -2,6 +2,7 @@ import { getEffectiveCityIndustry } from '../data/industries';
 import { createLedgerTx } from './ledger';
 import { createRng, deriveSeed } from './rng';
 import type {
+  FirmDecision,
   GameState,
   LedgerTransaction,
   MarketEvent,
@@ -61,7 +62,6 @@ export function generateRoundEvent(
     };
   }
 
-  // Deterministic transparent shock for generic rounds after round 1
   if (round === 1) {
     return {
       id: `ev_r${round}`,
@@ -111,13 +111,14 @@ export function generateRoundEvent(
 
 /**
  * Muhtasib market inspector (Stage 2).
- * Detects ghash/tadlis (quality deception), ihtikar (hoarding for artificial shortage),
- * and price collusion after direct messages.
+ * Inspects current-round decisions, post-round endingCash, direct messages, and deal proposals.
+ * Refunds are strictly capped by actual post-round endingCash so ledger === endingCash delta.
  * Sanctions have ZERO monetary fines — only disgorgement of excess profit + trustScore reduction.
  */
 export function inspectMarketWithMuhtasib(
   state: GameState,
-  report: RoundReport
+  report: RoundReport,
+  currentDecisions?: Record<string, FirmDecision>
 ): {
   sanctions: MuhtasibSanction[];
   ledger: LedgerTransaction[];
@@ -144,13 +145,14 @@ export function inspectMarketWithMuhtasib(
     const firm = state.firms.find((f) => f.id === fr.firmId);
     if (!firm || firm.status !== 'active') continue;
 
-    // 1. Ghash / Tadlis: declared quality materially above produced quality
-    const declared = firm.lastDecision.declaredQuality ?? firm.lastDecision.quality;
-    if (declared - firm.lastDecision.quality > 0.15 && fr.revenue > 0) {
-      const refund = Math.min(
-        Math.max(0, firm.cash - (cashDeductions[firm.id] ?? 0)),
-        Math.floor(fr.revenue * 0.1)
-      );
+    const decision = currentDecisions?.[firm.id] ?? firm.lastDecision;
+    const actualQuality = decision.quality || 1.0;
+    const declaredQuality = decision.declaredQuality ?? actualQuality;
+
+    // 1. Ghash / Tadlis: declared quality materially above produced quality in current round
+    if (declaredQuality - actualQuality > 0.15 && fr.revenue > 0) {
+      const availablePostRoundCash = Math.max(0, fr.endingCash - (cashDeductions[firm.id] ?? 0));
+      const refund = Math.min(availablePostRoundCash, Math.floor(fr.revenue * 0.1));
       cashDeductions[firm.id] = (cashDeductions[firm.id] ?? 0) + refund;
       sadaqaAdded += refund;
       trustUpdates[firm.ownerId] = (trustUpdates[firm.ownerId] ?? 0) - 12;
@@ -185,8 +187,9 @@ export function inspectMarketWithMuhtasib(
       fr.endingInventory > Math.max(500, fr.produced * 0.5) &&
       fr.effectivePrice > effCity.priceRef * 1.6
     ) {
+      const availablePostRoundCash = Math.max(0, fr.endingCash - (cashDeductions[firm.id] ?? 0));
       const refund = Math.min(
-        Math.max(0, firm.cash - (cashDeductions[firm.id] ?? 0)),
+        availablePostRoundCash,
         Math.floor(Math.max(0, fr.netProfit) * 0.15)
       );
       cashDeductions[firm.id] = (cashDeductions[firm.id] ?? 0) + refund;
@@ -231,8 +234,9 @@ export function inspectMarketWithMuhtasib(
       );
       if (!chatted) continue;
 
+      const availablePostRoundCash = Math.max(0, fr.endingCash - (cashDeductions[firm.id] ?? 0));
       const refund = Math.min(
-        Math.max(0, firm.cash - (cashDeductions[firm.id] ?? 0)),
+        availablePostRoundCash,
         Math.floor(Math.max(0, fr.netProfit) * 0.12)
       );
       cashDeductions[firm.id] = (cashDeductions[firm.id] ?? 0) + refund;
@@ -330,8 +334,8 @@ export function inspectMarketWithMuhtasib(
           : 'Подозрительная договорённость о ценовом сговоре: требуется проверка Мухтасиба; денежные штрафы и пени не применяются.',
       noteUz:
         violation === 'boycott'
-          ? 'Raqibni boykot qilish bo‘yicha shubhali kelishuv: Muhtasib tekshiruvi talab qilinadi; pul jarimasi va penya qo‘llanmaydi.'
-          : 'Narx kelishuvi bo‘yicha shubhali bitim: Muhtasib tekshiruvi talab qilinadi; pul jarimasi va penya qo‘llanmaydi.'
+          ? "Raqibni boykot qilish bo'yicha shubhali kelishuv: Muhtasib tekshiruvi talab qilinadi; pul jarimasi va penya qo'llanmaydi."
+          : "Narx kelishuvi bo'yicha shubhali bitim: Muhtasib tekshiruvi talab qilinadi; pul jarimasi va penya qo'llanmaydi."
     });
   }
 

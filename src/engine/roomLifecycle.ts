@@ -134,12 +134,13 @@ export function buildInitialRoomState(
 }
 
 export function shouldElectBeforeRound(settings: RoomSettings, round: number): boolean {
-  return Boolean(
-    settings.electionsEnabled &&
-    round >= 3 &&
-    round <= settings.totalRounds &&
-    (round === 3 || (round - 3) % settings.electionInterval === 0)
-  );
+  if (!settings.electionsEnabled || round > settings.totalRounds) {
+    return false;
+  }
+  if (settings.electionInterval === 5) {
+    return round >= 5 && round % 5 === 0;
+  }
+  return round >= 3 && (round === 3 || (round - 3) % settings.electionInterval === 0);
 }
 
 export function createElectionForNextRound(state: GameState): ElectionState | null {

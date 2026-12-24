@@ -8,7 +8,7 @@ create table if not exists public.rooms (
   industry_id text not null default 'bakery',
   case_id text not null default 'free_market',
   firm_count int not null check (firm_count in (4, 6, 8, 10)),
-  total_rounds int not null check (total_rounds in (8, 12, 20)),
+  total_rounds int not null check (total_rounds in (5, 8, 12, 20)),
   current_round int not null default 1,
   phase text not null default 'lobby' check (phase in ('lobby', 'business', 'consumer', 'report', 'finished')),
   seed bigint not null,
@@ -23,6 +23,10 @@ create table if not exists public.rooms (
 
 alter table public.rooms
   add column if not exists state_version int not null default 0;
+
+alter table public.rooms drop constraint if exists rooms_total_rounds_check;
+alter table public.rooms
+  add constraint rooms_total_rounds_check check (total_rounds in (5, 8, 12, 20));
 
 create table if not exists public.players (
   id uuid primary key default gen_random_uuid(),
@@ -228,6 +232,15 @@ begin
     select 1 from pg_publication_tables
     where pubname = 'supabase_realtime'
       and schemaname = 'public'
+      and tablename = 'deal_offers'
+  ) then
+    alter publication supabase_realtime add table public.deal_offers;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
       and tablename = 'deal_proposals'
   ) then
     alter publication supabase_realtime add table public.deal_proposals;
@@ -264,10 +277,14 @@ alter table public.direct_messages enable row level security;
 alter table public.deal_offers enable row level security;
 alter table public.deal_proposals enable row level security;
 
+-- Note: direct_messages supports direct authenticated INSERT/SELECT and Edge Function writes.
+-- deal_offers and deal_proposals are mutated exclusively by the `respond-deal` Edge Function (service_role)
+-- and streamed to participants via Realtime SELECT policies.
 revoke all on public.direct_messages from anon;
 grant select, insert on public.direct_messages to authenticated;
-revoke all on public.deal_proposals from anon;
-revoke insert, update, delete on public.deal_proposals from authenticated;
+revoke all on public.deal_offers from anon, authenticated;
+grant select on public.deal_offers to authenticated;
+revoke all on public.deal_proposals from anon, authenticated;
 grant select on public.deal_proposals to authenticated;
 
 -- Rooms / Players / Firms / Policies / Rounds / Events: SELECT for room members
@@ -361,40 +378,19 @@ create policy "dm_insert_sender" on public.direct_messages
     )
   );
 
--- Deal Offers: visible to sender/recipient; insert by sender; accept/reject UPDATE ONLY by recipient
+-- Deal Offers: visible to sender/recipient; mutations enforced by respond-deal Edge Function (service_role)
 drop policy if exists "offers_select_participants" on public.deal_offers;
 create policy "offers_select_participants" on public.deal_offers
   for select using (
     exists (
       select 1 from public.players p
       where p.auth_user_id = auth.uid()
+        and p.room_id = deal_offers.room_id
         and (p.id = deal_offers.from_player_id or p.id = deal_offers.to_player_id)
     )
   );
 
-drop policy if exists "offers_insert_sender" on public.deal_offers;
-create policy "offers_insert_sender" on public.deal_offers
-  for insert with check (
-    exists (
-      select 1 from public.players p
-      where p.id = deal_offers.from_player_id
-        and p.auth_user_id = auth.uid()
-        and p.room_id = deal_offers.room_id
-    )
-  );
-
-drop policy if exists "offers_update_recipient_only" on public.deal_offers;
-create policy "offers_update_recipient_only" on public.deal_offers
-  for update using (
-    status = 'pending'
-    and exists (
-      select 1 from public.players p
-      where p.id = deal_offers.to_player_id
-        and p.auth_user_id = auth.uid()
-    )
-  )
-  with check (status in ('accepted', 'rejected'));
-
+-- Deal Proposals: visible to sender/recipient; mutations enforced by respond-deal Edge Function (service_role)
 drop policy if exists "proposals_select_participants" on public.deal_proposals;
 create policy "proposals_select_participants" on public.deal_proposals
   for select using (
@@ -404,49 +400,5 @@ create policy "proposals_select_participants" on public.deal_proposals
         and participant.room_id = deal_proposals.room_id
         and (participant.id = deal_proposals.from_player_id
           or participant.id = deal_proposals.to_player_id)
-    )
-  );
-
-drop policy if exists "proposals_insert_sender" on public.deal_proposals;
-create policy "proposals_insert_sender" on public.deal_proposals
-  for insert with check (
-    status = 'pending'
-    and exists (
-      select 1 from public.players sender
-      join public.players recipient on recipient.room_id = sender.room_id
-      join public.firms source_firm
-        on source_firm.room_id = sender.room_id
-        and source_firm.client_firm_id = deal_proposals.from_firm_id
-        and source_firm.owner_player_id = sender.id
-      join public.firms target_firm
-        on target_firm.room_id = recipient.room_id
-        and target_firm.client_firm_id = deal_proposals.to_firm_id
-        and target_firm.owner_player_id = recipient.id
-      where sender.id = deal_proposals.from_player_id
-        and sender.auth_user_id = auth.uid()
-        and sender.room_id = deal_proposals.room_id
-        and recipient.id = deal_proposals.to_player_id
-        and recipient.room_id = deal_proposals.room_id
-    )
-  );
-
-drop policy if exists "proposals_update_recipient_status" on public.deal_proposals;
-create policy "proposals_update_recipient_status" on public.deal_proposals
-  for update using (
-    status = 'pending'
-    and exists (
-      select 1 from public.players recipient
-      where recipient.id = deal_proposals.to_player_id
-        and recipient.auth_user_id = auth.uid()
-        and recipient.room_id = deal_proposals.room_id
-    )
-  )
-  with check (
-    status in ('accepted', 'rejected')
-    and exists (
-      select 1 from public.players recipient
-      where recipient.id = deal_proposals.to_player_id
-        and recipient.auth_user_id = auth.uid()
-        and recipient.room_id = deal_proposals.room_id
     )
   );
