@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getEffectiveCityIndustry } from '../../data/industries';
 import { buildInitialRoomState } from '../../transport/localTransport';
-import { optimizeBotLiveDecision, updateBotLiveDecisions } from '../bots';
+import { decideBotFirmMove, optimizeBotLiveDecision, updateBotLiveDecisions } from '../bots';
 import type { RoomSettings } from '../types';
 
 const settings: RoomSettings = {
@@ -82,5 +82,21 @@ describe('live bot decisions', () => {
       premiumMarketDecision.quantity,
       premiumMarketDecision.advertising
     ]);
+  });
+
+  it('raises price and plans more output after a reported shortage', () => {
+    const state = buildInitialRoomState(settings, 'human', 'Human', 'Human firm');
+    const bot = state.firms.find((firm) => firm.isBot)!;
+    bot.lastDecision = { ...bot.lastDecision, price: 6_000, quantity: 3_600 };
+    bot.lastNetProfit = 1_000_000;
+    bot.lastUnitsSold = 3_600;
+    bot.lastUnmetDemand = 500;
+    bot.inventory = 10;
+    const city = getEffectiveCityIndustry(settings.cityId, settings.industryId);
+
+    const decision = decideBotFirmMove(bot, state.firms, city, 2, settings.seed, 'smart');
+    expect(decision.price).toBeGreaterThan(bot.lastDecision.price);
+    expect(decision.quantity).toBeGreaterThan(bot.lastUnitsSold);
+    expect(decision.quantity).toBeLessThanOrEqual(bot.capacity);
   });
 });

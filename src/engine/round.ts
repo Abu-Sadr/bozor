@@ -261,7 +261,7 @@ export function resolveRound(
       produced: qty,
       availableStock: firm.inventory,
       rawMaterialCost,
-      fixedCost: effCity.fixedCost,
+      fixedCost: firm.fixedCost ?? effCity.fixedCost,
       adCost: adSpend,
       humanUnitsSold: 0,
       botUnitsSold: 0,
@@ -282,7 +282,7 @@ export function resolveRound(
     adStockPrev: f.adStock,
     quality: firmRoundMeta[f.id].decision.declaredQuality ?? firmRoundMeta[f.id].decision.quality,
     availableStock: f.inventory,
-    fixedCost: effCity.fixedCost,
+    fixedCost: f.fixedCost ?? effCity.fixedCost,
     avc: firmRoundMeta[f.id].unitAvc
   }));
 
@@ -801,6 +801,7 @@ export function resolveRound(
     firm.lastRevenue = meta.revenue;
     firm.lastNetProfit = netProfit;
     firm.lastUnitsSold = totalSold;
+    firm.lastUnmetDemand = Math.max(0, Math.round(meta.unmetDemand));
     firm.lastMarketShare = Number(marketShare.toFixed(4));
 
     let wentBankrupt = false;

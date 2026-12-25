@@ -54,6 +54,7 @@ export function decideBotFirmMove(
   const rng = createRng(deriveSeed(seed, round, firm.id.length, Math.round(firm.cash)));
   const personality = firm.botPersonality ?? 'cautious';
   const prev = firm.lastDecision;
+  const fixedCost = firm.fixedCost ?? city.fixedCost;
 
   const activeCompetitors = allFirms.filter((f) => f.status === 'active' && f.id !== firm.id);
   const avgCompPrice =
@@ -76,8 +77,13 @@ export function decideBotFirmMove(
       difficulty === 'easy' ? 0.06 : difficulty === 'normal' ? 0.03 : 0.015;
     const noise = 1 + (rng() * 2 - 1) * noiseFactor;
 
+    const hadShortage =
+      (firm.lastUnmetDemand ?? 0) > 0 ||
+      (firm.lastUnitsSold > 0 && firm.inventory <= Math.max(50, firm.lastUnitsSold * 0.05));
     let step = 1.0;
-    if (prevProfit < 0) {
+    if (hadShortage) {
+      step = personality === 'premium' ? 1.05 : 1.03;
+    } else if (prevProfit < 0) {
       step = personality === 'discounter' ? 0.95 : 1.05;
     } else if (firm.inventory > firm.lastUnitsSold * 0.25) {
       step = 0.95;
@@ -109,17 +115,19 @@ export function decideBotFirmMove(
       : Math.max(
           800,
           Math.round(
-            (firm.lastUnitsSold > 0 ? firm.lastUnitsSold * 1.05 : 3_200) - firm.inventory * 0.8
+            (firm.lastUnitsSold > 0
+              ? (firm.lastUnitsSold + (firm.lastUnmetDemand ?? 0)) * 1.05
+              : 3_200) - firm.inventory * 0.8
           )
         );
 
-  const maxAffordableQty = Math.max(0, Math.floor((firm.cash - city.fixedCost * 0.5) / city.avc));
+  const maxAffordableQty = Math.max(0, Math.floor((firm.cash - fixedCost * 0.5) / city.avc));
   const quantity = Math.max(0, Math.min(firm.capacity, baseQty, maxAffordableQty));
 
   let advertising = 300_000;
   if (personality === 'premium') advertising = 600_000;
   else if (personality === 'discounter') advertising = 200_000;
-  if (firm.cash < city.fixedCost + quantity * city.avc + advertising) {
+  if (firm.cash < fixedCost + quantity * city.avc + advertising) {
     advertising = 0;
   }
 
@@ -144,6 +152,7 @@ export function optimizeBotLiveDecision(
   unitsAlreadyBought = 0
 ): FirmDecision {
   const current = currentDecisions[firm.id] ?? firm.lastDecision;
+  const fixedCost = firm.fixedCost ?? city.fixedCost;
   const activeFirms = allFirms.filter((candidate) => candidate.status === 'active');
   const competitorPrices = activeFirms
     .filter((candidate) => candidate.id !== firm.id)
@@ -159,7 +168,13 @@ export function optimizeBotLiveDecision(
   const priceLimit = policy.priceCeilingEnabled && policy.priceCeiling !== null
     ? Math.max(1, Math.min(city.avc * 4, policy.priceCeiling))
     : Math.round(city.avc * 4);
-  const minPrice = Math.min(priceLimit, Math.max(1, Math.round(city.avc * 1.05)));
+  const shortagePressure =
+    (firm.lastUnmetDemand ?? 0) > 0 ||
+    (firm.lastUnitsSold > 0 && firm.inventory <= Math.max(50, firm.lastUnitsSold * 0.05));
+  const minPrice = Math.min(
+    priceLimit,
+    Math.max(1, Math.round(city.avc * 1.05), shortagePressure ? Math.round(current.price * 1.03) : 0)
+  );
   const quality = Math.max(0.1, current.quality || 1);
   const ijaraRent = (firm.ijaraContracts ?? [])
     .filter((contract) => contract.active && contract.roundsRemaining > 0)
@@ -192,16 +207,21 @@ export function optimizeBotLiveDecision(
     Math.min(
       firm.capacity,
       Math.floor(
-        Math.max(0, firm.cash - city.fixedCost - reservedRent) /
+        Math.max(0, firm.cash - fixedCost - reservedRent) /
           Math.max(1, city.avc * quality)
       )
     )
   );
+  const recentDemandTarget = Math.max(
+    0,
+    Math.round((firm.lastUnitsSold + (firm.lastUnmetDemand ?? 0)) * 1.05 - firm.inventory * 0.8)
+  );
   const quantities = Array.from(new Set([
     Math.max(0, Math.min(maxQuantity, Math.round(current.quantity))),
+    Math.min(maxQuantity, recentDemandTarget),
     ...quantityFractions.map((fraction) => Math.round(maxQuantity * fraction))
   ]));
-  const maxAdvertising = Math.max(0, firm.cash - city.fixedCost - reservedRent);
+  const maxAdvertising = Math.max(0, firm.cash - fixedCost - reservedRent);
   const ads = Array.from(new Set([
     Math.max(0, Math.min(maxAdvertising, Math.round(current.advertising))),
     ...advertisingFactors.map((factor) =>
@@ -230,7 +250,7 @@ export function optimizeBotLiveDecision(
         availableStock:
           candidateFirm.inventory +
           Math.min(candidateFirm.capacity, Math.max(0, decision.quantity)),
-        fixedCost: city.fixedCost,
+        fixedCost: candidateFirm.fixedCost ?? fixedCost,
         avc: city.avc
       };
     });
@@ -258,7 +278,7 @@ export function optimizeBotLiveDecision(
     const preTaxProfit =
       revenue -
       quantity * city.avc * quality -
-      city.fixedCost -
+      fixedCost -
       advertising -
       storageCost -
       Math.min(firm.cash, ijaraRent) -
@@ -283,7 +303,7 @@ export function optimizeBotLiveDecision(
     for (const quantity of quantities) {
       const affordableAdvertising = Math.max(
         0,
-        firm.cash - city.fixedCost - reservedRent - quantity * city.avc * quality
+        firm.cash - fixedCost - reservedRent - quantity * city.avc * quality
       );
       for (const requestedAdvertising of ads) {
         const advertising = Math.min(requestedAdvertising, affordableAdvertising);

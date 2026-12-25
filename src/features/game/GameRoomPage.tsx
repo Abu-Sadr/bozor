@@ -31,6 +31,13 @@ import { CityMapPanel, type CityFirmOfferInfo } from './CityMapPanel';
 import { FirmDrawerModal, type DrawerTab } from './FirmDrawerModal';
 import { LiveMarketChart, type LiveMarketTick } from './LiveMarketChart';
 
+function formatUnits(value: number, lang: 'ru' | 'uz'): string {
+  const safeValue = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  return new Intl.NumberFormat(lang === 'uz' ? 'uz-UZ' : 'ru-RU')
+    .format(safeValue)
+    .replace(/[ \u00a0\u202f]/g, '\u00a0');
+}
+
 export const GameRoomPage: React.FC = () => {
   const { t, lang } = useTranslation();
   const gameState = useAppStore((s) => s.gameState);
@@ -263,7 +270,10 @@ export const GameRoomPage: React.FC = () => {
 
       const effPrice = Math.max(1, getEffectivePrice(decision.price, gameState.policy));
       const unitAvc = Math.max(1, Math.round(city.avc * (decision.quality || 1.0)));
-      const maxAff = Math.max(0, Math.floor(f.cash / unitAvc));
+      const maxAff = Math.max(
+        0,
+        Math.floor(Math.max(0, f.cash - (f.fixedCost ?? city.fixedCost) - decision.advertising) / unitAvc)
+      );
       const ijaraBonus = (f.ijaraContracts ?? [])
         .filter((ij) => ij.active && ij.roundsRemaining > 0)
         .reduce((s, ij) => s + ij.capacityBonus, 0);
@@ -351,7 +361,7 @@ export const GameRoomPage: React.FC = () => {
             availableStock:
               firm.inventory +
               Math.min(Math.max(0, decision.quantity), firm.capacity + ijaraCap),
-            fixedCost: city.fixedCost,
+            fixedCost: firm.fixedCost ?? city.fixedCost,
             avc: Math.round(city.avc * (decision.quality || 1.0))
           }
         };
@@ -398,8 +408,9 @@ export const GameRoomPage: React.FC = () => {
       .reduce((sum, contract) => sum + contract.rentPerRound, 0);
     const ijaraPaid = Math.min(myFirm.cash, ijaraRent);
     const salesTax = Math.floor(revenue * (gameState.policy.salesTaxRate ?? 0));
+    const fixedCost = myFirm.fixedCost ?? city.fixedCost;
     const preTaxProfit =
-      revenue - rawCost - city.fixedCost - advertisingCost - storageCost - ijaraPaid - salesTax;
+      revenue - rawCost - fixedCost - advertisingCost - storageCost - ijaraPaid - salesTax;
     const profitTax =
       preTaxProfit > 0 ? Math.floor(preTaxProfit * gameState.policy.profitTaxRate) : 0;
 
@@ -485,8 +496,23 @@ export const GameRoomPage: React.FC = () => {
     .filter((ij) => ij.active && ij.roundsRemaining > 0)
     .reduce((s, ij) => s + ij.capacityBonus, 0);
   const effectiveCapacity = myFirm.capacity + ijaraBonus;
-  const unitAvcWithQuality = Math.max(1, Math.round(city.avc * quality));
-  const maxAffordableQty = Math.max(0, Math.floor(myFirm.cash / unitAvcWithQuality));
+  const safeQuality = Number.isFinite(quality) ? Math.max(0.8, Math.min(1.4, quality)) : 1;
+  const unitAvcWithQuality = Math.max(1, Math.round(city.avc * safeQuality));
+  const fixedCost = Number.isFinite(myFirm.fixedCost)
+    ? Math.max(0, myFirm.fixedCost!)
+    : Math.max(0, city.fixedCost);
+  const safeAdvertising = Number.isFinite(advertising) ? Math.max(0, advertising) : 0;
+  const maxAffordableQty = Math.max(
+    0,
+    Math.floor(Math.max(0, myFirm.cash - fixedCost - safeAdvertising) / unitAvcWithQuality)
+  );
+  const plannedQuantity = Math.min(effectiveCapacity, quantity, maxAffordableQty);
+  const plannedRawCost = plannedQuantity * unitAvcWithQuality;
+  const plannedTotalCost = plannedRawCost + fixedCost + safeAdvertising;
+  const plannedCashAfter = Math.max(0, myFirm.cash - plannedTotalCost);
+  const breakEvenUnits = price > unitAvcWithQuality
+    ? Math.ceil((fixedCost + safeAdvertising) / (price - unitAvcWithQuality))
+    : null;
   const alreadySubmittedBiz = gameState.readyPlayerIds.includes(me.id);
   const draftDecision: FirmDecision = {
     firmId: myFirm.id,
@@ -517,6 +543,8 @@ export const GameRoomPage: React.FC = () => {
   const isDecisionWindowOpen =
     isRoundActive && !gameState.isPaused && !isRoundTimerExpired(gameState.phaseDeadlineMs);
   const myRoundReport = latestReport?.firmReports.find((r) => r.firmId === myFirm.id);
+  const ownProjectedStock =
+    consumerSnapshot.firmOffers.find((offer) => offer.firm.id === myFirm.id)?.stock ?? myFirm.inventory;
   const myStatements =
     myRoundReport ? buildFirmAccountingStatements(myFirm, myRoundReport, city.avc) : null;
 
@@ -626,11 +654,11 @@ export const GameRoomPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl border border-border bg-surfaceAlt p-3">
               <div className="text-[11px] text-textSecondary">{t.game_live_estimated_demand}</div>
-              <strong className="text-sm">{liveProjection.expectedDemand} {t.common_units}</strong>
+              <strong className="text-sm">{formatUnits(liveProjection.expectedDemand, lang)} {t.common_units}</strong>
             </div>
             <div className="rounded-xl border border-border bg-surfaceAlt p-3">
               <div className="text-[11px] text-textSecondary">{t.game_live_estimated_sales}</div>
-              <strong className="text-sm">{liveProjection.expectedSales} {t.common_units}</strong>
+              <strong className="text-sm">{formatUnits(liveProjection.expectedSales, lang)} {t.common_units}</strong>
             </div>
             <div className="rounded-xl border border-border bg-surfaceAlt p-3">
               <div className="text-[11px] text-textSecondary">{t.game_live_estimated_revenue}</div>
@@ -666,7 +694,13 @@ export const GameRoomPage: React.FC = () => {
                   )}
                   {off.mudarabaAmount && <div>{t.drawer_mud_amount}: {formatUzs(off.mudarabaAmount, lang)}</div>}
                   {off.comment && <div className="text-textSecondary">{off.comment}</div>}
-                  {off.responseNote && <div className="text-textSecondary">{off.responseNote}</div>}
+                  {off.responseNote && <div className="text-textSecondary">{(() => {
+                    const responseNote = off.responseNote ?? '';
+                    const match = responseNote.match(/Accepted: proposed share \((\d+)%\) matches capital contribution \((\d+)%\)\./);
+                    return match
+                      ? t.mna_accepted_share.replace('{proposed}', match[1]).replace('{fair}', match[2])
+                      : responseNote;
+                  })()}</div>}
                   {incoming && (
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button type="button" onClick={() => { playSfx('confirm', sfxEnabled); respondToDealOffer(off.id, true); }} className="touch-target px-3 rounded-lg bg-accent text-accentText font-semibold">{t.game_offer_accept}</button>
@@ -705,9 +739,9 @@ export const GameRoomPage: React.FC = () => {
             <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
               <div className="font-bold text-sm text-accent">{myFirm.name}</div>
               <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_firm_cash}</span><strong>{formatUzs(myFirm.cash, lang)}</strong></div>
-              <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_inventory}</span><strong>{myFirm.inventory} {t.common_units}</strong></div>
-              <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_capacity}</span><strong>{effectiveCapacity} {t.common_units}</strong></div>
-              <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_max_affordable}</span><strong>{maxAffordableQty} {t.common_units}</strong></div>
+              <div className="flex justify-between text-xs"><span className="text-textSecondary">{gameState.phase === 'consumer' ? t.game_planned_stock : t.game_inventory}</span><strong>{formatUnits(gameState.phase === 'consumer' ? ownProjectedStock : myFirm.inventory, lang)} {t.common_units}</strong></div>
+              <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_capacity}</span><strong>{formatUnits(effectiveCapacity, lang)} {t.common_units}</strong></div>
+              <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_max_affordable}</span><strong>{formatUnits(maxAffordableQty, lang)} {t.common_units}</strong></div>
             </div>
 
             <button
@@ -737,7 +771,7 @@ export const GameRoomPage: React.FC = () => {
                 )}
 
                 <label className="block text-xs font-medium text-textSecondary">
-                  {t.game_qty_slider}: <strong className="text-textPrimary text-sm">{Math.min(quantity, maxAffordableQty)} {t.common_units}</strong>
+                  {t.game_qty_slider}: <strong className="text-textPrimary text-sm">{formatUnits(plannedQuantity, lang)} {t.common_units}</strong>
                   <input type="range" disabled={!isDecisionWindowOpen} min={0} max={Math.min(effectiveCapacity, Math.max(500, maxAffordableQty))} step={100} value={Math.min(quantity, maxAffordableQty)} onChange={(e) => { const nextQuantity = Number(e.target.value); setQuantity(nextQuantity); publishLiveDecision({ quantity: nextQuantity }); }} className="mt-2 w-full accent-teal-600" />
                 </label>
 
@@ -757,9 +791,13 @@ export const GameRoomPage: React.FC = () => {
                   </label>
                 </div>
 
-                <div className="p-3 rounded-xl bg-surfaceAlt border border-border grid grid-cols-2 gap-2 text-xs">
-                  <div><span className="text-textSecondary">{t.game_est_raw}:</span> <strong>{formatUzs(Math.min(quantity, maxAffordableQty) * unitAvcWithQuality, lang)}</strong></div>
-                  <div><span className="text-textSecondary">{t.game_est_fixed}:</span> <strong>{formatUzs(city.fixedCost, lang)}</strong></div>
+                <div className="p-3 rounded-xl bg-surfaceAlt border border-border grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div><span className="text-textSecondary">{t.game_est_raw}:</span> <strong>{formatUzs(plannedRawCost, lang)}</strong></div>
+                  <div><span className="text-textSecondary">{t.game_est_fixed}:</span> <strong>{formatUzs(fixedCost, lang)}</strong></div>
+                  <div><span className="text-textSecondary">{t.game_est_ads}:</span> <strong>{formatUzs(safeAdvertising, lang)}</strong></div>
+                  <div><span className="text-textSecondary">{t.game_est_total}:</span> <strong>{formatUzs(plannedTotalCost, lang)}</strong></div>
+                  <div><span className="text-textSecondary">{t.game_est_cash_after}:</span> <strong>{formatUzs(plannedCashAfter, lang)}</strong></div>
+                  <div><span className="text-textSecondary">{t.game_est_break_even}:</span> <strong>{breakEvenUnits === null ? t.game_est_negative_margin : `${formatUnits(breakEvenUnits, lang)} ${t.common_units}`}</strong></div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -770,7 +808,7 @@ export const GameRoomPage: React.FC = () => {
                       playSfx('click', sfxEnabled);
                       setSandboxDraft({
                         cityId: gameState.settings.cityId,
-                        fixedCost: city.fixedCost,
+                        fixedCost,
                         avc: unitAvcWithQuality,
                         price,
                         quantity: Math.min(quantity, maxAffordableQty),
@@ -954,7 +992,7 @@ export const GameRoomPage: React.FC = () => {
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_gini}</div><strong className="text-sm">{latestReport.macro.giniWealth}</strong></div>
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_hhi}</div><strong className="text-sm">{latestReport.macro.hhi}</strong></div>
               <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_treasury}</div><strong className="text-sm">{formatUzsCompact(latestReport.macro.treasuryBalance, lang)}</strong></div>
-              <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_shortage}</div><strong className="text-sm text-warning">{latestReport.macro.visibleShortageUnits} {t.common_units}</strong></div>
+              <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border"><div className="text-textSecondary">{t.game_macro_shortage}</div><strong className="text-sm text-warning">{formatUnits(latestReport.macro.visibleShortageUnits, lang)} {t.common_units}</strong></div>
             </div>
           </div>
 

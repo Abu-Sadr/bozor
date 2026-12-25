@@ -151,6 +151,8 @@ export interface FirmState {
   cash: number;
   inventory: number;
   capacity: number;
+  /** Round fixed operating costs; absent in legacy saves, where city cost is used. */
+  fixedCost?: number;
   adStock: number;
   quality: number;
   status: 'active' | 'bankrupt';
@@ -160,6 +162,7 @@ export interface FirmState {
   lastRevenue: number;
   lastNetProfit: number;
   lastUnitsSold: number;
+  lastUnmetDemand?: number;
   lastMarketShare: number;
   murabahaContracts: MurabahaContract[];
   mudarabaContracts: MudarabaBusinessContract[];

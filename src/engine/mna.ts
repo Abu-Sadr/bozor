@@ -309,6 +309,10 @@ export function executeMusharakaDeal(
   const senderRatio = Number(
     Math.max(0.1, Math.min(0.9, offer.musharakaSenderShare ?? 0.5)).toFixed(2)
   );
+  const city = getEffectiveCityIndustry(state.settings.cityId, state.settings.industryId);
+  const mergedFixedCost = Math.round(
+    ((senderFirm.fixedCost ?? city.fixedCost) + (targetFirm.fixedCost ?? city.fixedCost)) * 0.75
+  );
   const targetRatio = Number((1 - senderRatio).toFixed(2));
   const managerIsSender = offer.managerIsSender ?? true;
 
@@ -355,6 +359,7 @@ export function executeMusharakaDeal(
         cash: senderFirm.cash + targetFirm.cash,
         inventory: senderFirm.inventory + targetFirm.inventory,
         capacity: senderFirm.capacity + targetFirm.capacity,
+        fixedCost: mergedFixedCost,
         adStock: Math.round(primaryFirm.adStock + secondaryFirm.adStock * 0.7),
         musharakaShares: shares,
         murabahaContracts: [...senderFirm.murabahaContracts, ...targetFirm.murabahaContracts],

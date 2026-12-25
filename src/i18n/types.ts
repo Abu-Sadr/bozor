@@ -286,6 +286,7 @@ export interface TranslationDict {
   game_subsidy_short: string;
   game_firm_cash: string;
   game_inventory: string;
+  game_planned_stock: string;
   game_capacity: string;
   game_price_slider: string;
   game_qty_slider: string;
@@ -294,6 +295,11 @@ export interface TranslationDict {
   game_declared_quality_slider: string;
   game_est_raw: string;
   game_est_fixed: string;
+  game_est_ads: string;
+  game_est_total: string;
+  game_est_cash_after: string;
+  game_est_break_even: string;
+  game_est_negative_margin: string;
   game_max_affordable: string;
   game_btn_to_sandbox: string;
   game_btn_submit_biz: string;
@@ -349,6 +355,7 @@ export interface TranslationDict {
   game_btn_confirm_changes: string;
   game_live_decision_hint: string;
   game_btn_apply_live: string;
+  mna_accepted_share: string;
   game_market_tabs: string;
   game_tab_map: string;
   game_tab_chart: string;

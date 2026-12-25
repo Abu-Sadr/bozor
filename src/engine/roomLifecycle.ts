@@ -50,6 +50,7 @@ export function buildInitialRoomState(
       cash: 50_000_000,
       inventory: 0,
       capacity: effCity.capacityDefault,
+      fixedCost: effCity.fixedCost,
       adStock: 0,
       quality: 1.0,
       status: 'active',

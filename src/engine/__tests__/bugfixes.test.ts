@@ -273,6 +273,7 @@ describe('Bugfix regression suite', () => {
       managerIsSender: true
     };
     const merged = executeMusharakaDeal(state, offer, 'mush_co');
+    expect(merged.nextState.firms.find((firm) => firm.id === 'firm_0')?.fixedCost).toBe(12_000_000);
     const decisions: Record<string, FirmDecision> = {};
     for (const f of merged.nextState.firms) {
       if (f.status === 'active') decisions[f.id] = { ...f.lastDecision };
