@@ -317,6 +317,22 @@ export function optimizeBotLiveDecision(
     }
   }
 
+  if (shortagePressure && maxQuantity > Math.max(0, Math.round(current.quantity))) {
+    const shortageFloor = Math.min(
+      maxQuantity,
+      Math.max(Math.round(current.quantity) + 1, recentDemandTarget)
+    );
+    bestDecision = {
+      ...bestDecision,
+      quantity: Math.max(bestDecision.quantity, shortageFloor)
+    };
+    const affordableAdvertising = Math.max(
+      0,
+      firm.cash - fixedCost - reservedRent - bestDecision.quantity * city.avc * quality
+    );
+    bestDecision.advertising = Math.min(bestDecision.advertising, affordableAdvertising);
+  }
+
   return bestDecision;
 }
 

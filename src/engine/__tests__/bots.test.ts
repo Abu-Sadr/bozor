@@ -98,5 +98,18 @@ describe('live bot decisions', () => {
     expect(decision.price).toBeGreaterThan(bot.lastDecision.price);
     expect(decision.quantity).toBeGreaterThan(bot.lastUnitsSold);
     expect(decision.quantity).toBeLessThanOrEqual(bot.capacity);
+
+    const liveDecision = optimizeBotLiveDecision(
+      bot,
+      state.firms,
+      state.pendingDecisions,
+      city,
+      state.policy,
+      2,
+      'smart'
+    );
+    expect(liveDecision.price).toBeGreaterThan(bot.lastDecision.price);
+    expect(liveDecision.quantity).toBeGreaterThan(bot.lastDecision.quantity);
+    expect(liveDecision.quantity).toBeLessThanOrEqual(bot.capacity);
   });
 });
