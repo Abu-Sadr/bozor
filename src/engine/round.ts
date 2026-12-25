@@ -41,11 +41,15 @@ function computeGini(values: number[]): number {
 }
 
 function findPlayerFirm(firms: FirmState[], player: PlayerState): FirmState | undefined {
-  return firms.find(
-    (f) =>
-      f.id === player.firmId ||
-      f.ownerId === player.id ||
-      Boolean(f.musharakaShares?.some((s) => s.playerId === player.id))
+  return (
+    firms.find((f) => f.id === player.firmId && f.status === 'active') ??
+    firms.find(
+      (f) =>
+        f.status === 'active' &&
+        (f.ownerId === player.id ||
+          Boolean(f.musharakaShares?.some((s) => s.playerId === player.id)))
+    ) ??
+    firms.find((f) => f.id === player.firmId)
   );
 }
 
@@ -122,6 +126,7 @@ export function resolveRound(
 
     const subsidy = Math.max(0, Math.round(policy.residentSubsidy));
     player.lastSubsidyReceived = 0;
+    player.lastDividendReceived = 0;
     if (subsidy > 0 && treasury >= subsidy) {
       player.personalCash += subsidy;
       treasury -= subsidy;
@@ -637,24 +642,83 @@ export function resolveRound(
 
     // Mudaraba profit/loss (loss reduces remainingCapital; profit split with remainder rule)
     let mudarabaPaid = 0;
-    for (const mud of firm.mudarabaContracts) {
-      if (!mud.active) continue;
+    const activeMudarabas = firm.mudarabaContracts.filter(
+      (m) => m.active && m.remainingCapital > 0
+    );
+    const totalMudarabaCapital = activeMudarabas.reduce(
+      (sum, m) => sum + m.remainingCapital,
+      0
+    );
+
+    if (activeMudarabas.length > 0 && totalMudarabaCapital > 0) {
       if (afterTaxProfit < 0) {
-        const lossAbs = Math.min(mud.remainingCapital, Math.abs(afterTaxProfit));
-        mud.remainingCapital -= lossAbs;
-        if (mud.remainingCapital <= 0) {
-          mud.active = false;
+        const isFullWriteOff = Math.abs(afterTaxProfit) >= totalMudarabaCapital;
+        let remainingLoss = Math.min(totalMudarabaCapital, Math.abs(afterTaxProfit));
+        let remainingCapPool = totalMudarabaCapital;
+
+        for (let i = 0; i < activeMudarabas.length; i++) {
+          const mud = activeMudarabas[i];
+          const isLast = i === activeMudarabas.length - 1;
+          const rawShareLoss = isFullWriteOff
+            ? mud.remainingCapital
+            : isLast
+              ? remainingLoss
+              : Math.floor(remainingLoss * (mud.remainingCapital / remainingCapPool));
+          const lossAbs = Math.min(mud.remainingCapital, Math.max(0, rawShareLoss));
+
+          remainingCapPool -= mud.remainingCapital;
+          if (lossAbs <= 0) continue;
+
+          mud.remainingCapital -= lossAbs;
+          remainingLoss -= lossAbs;
+          if (mud.remainingCapital <= 0) {
+            mud.remainingCapital = 0;
+            mud.active = false;
+          }
+
+          const investorAcc =
+            mud.investorType === 'player' && mud.investorPlayerId
+              ? `mudaraba_capital:${mud.investorPlayerId}`
+              : 'mudaraba_capital:bank';
+
+          const txLoss = createLedgerTx(
+            nextTxId(mud.investorType === 'player' ? 'mudlp' : 'mudl'),
+            round,
+            'mudaraba_loss',
+            `Mudaraba capital loss for ${firm.name} (${mud.id})`,
+            investorAcc,
+            `mudaraba_loss:${firm.id}`,
+            lossAbs
+          );
+          if (txLoss) ledger.push(txLoss);
         }
-      } else {
-        const { investorPayout } = settleMudarabaProfit(afterTaxProfit, mud);
-        if (investorPayout > 0 && firm.cash >= investorPayout) {
-          firm.cash -= investorPayout;
-          mud.totalProfitPaidToInvestor += investorPayout;
-          mudarabaPaid += investorPayout;
+      } else if (afterTaxProfit > 0) {
+        let remainingProfit = afterTaxProfit;
+        let remainingCapPool = totalMudarabaCapital;
+
+        for (let i = 0; i < activeMudarabas.length; i++) {
+          const mud = activeMudarabas[i];
+          const isLast = i === activeMudarabas.length - 1;
+          const rawAllocated = isLast
+            ? remainingProfit
+            : Math.floor(remainingProfit * (mud.remainingCapital / remainingCapPool));
+          const allocatedProfit = Math.max(0, Math.min(remainingProfit, rawAllocated));
+
+          remainingCapPool -= mud.remainingCapital;
+          remainingProfit -= allocatedProfit;
+          if (allocatedProfit <= 0) continue;
+
+          const { investorPayout } = settleMudarabaProfit(allocatedProfit, mud);
+          const actualPayout = Math.min(investorPayout, Math.max(0, firm.cash));
+          if (actualPayout <= 0) continue;
+
+          firm.cash -= actualPayout;
+          mud.totalProfitPaidToInvestor += actualPayout;
+          mudarabaPaid += actualPayout;
 
           if (mud.investorType === 'player' && mud.investorPlayerId) {
             const invPlayer = players.find((p) => p.id === mud.investorPlayerId);
-            if (invPlayer) invPlayer.personalCash += investorPayout;
+            if (invPlayer) invPlayer.personalCash += actualPayout;
             const txMud = createLedgerTx(
               nextTxId('mudp'),
               round,
@@ -662,11 +726,11 @@ export function resolveRound(
               `P2P Mudaraba profit share from ${firm.name}`,
               `firm:${firm.id}`,
               `player_wallet:${mud.investorPlayerId}`,
-              investorPayout
+              actualPayout
             );
             if (txMud) ledger.push(txMud);
           } else {
-            treasury += investorPayout;
+            treasury += actualPayout;
             const txMud = createLedgerTx(
               nextTxId('mud'),
               round,
@@ -674,7 +738,7 @@ export function resolveRound(
               `Mudaraba profit share from ${firm.name}`,
               `firm:${firm.id}`,
               'ext:treasury',
-              investorPayout
+              actualPayout
             );
             if (txMud) ledger.push(txMud);
           }
@@ -985,18 +1049,36 @@ export function computeLeaderboard(
 ): LeaderboardEntry[] {
   const capitals = players.map((p) => {
     const f = findPlayerFirm(firms, p);
-    let firmShareCash = 0;
+    let firmShareNet = 0;
     if (f && f.status === 'active') {
+      const murabahaDebt = f.murabahaContracts.reduce(
+        (sum, m) =>
+          m.ownershipStatus !== 'completed'
+            ? sum + Math.max(0, Math.round(m.remainingAmount))
+            : sum,
+        0
+      );
+      const qardDebt = f.qardContracts.reduce(
+        (sum, q) =>
+          q.active ? sum + Math.max(0, Math.round(q.remainingAmount)) : sum,
+        0
+      );
+      const firmNetCash = f.cash - murabahaDebt - qardDebt;
       const partner = f.musharakaShares?.find((s) => s.playerId === p.id);
-      firmShareCash = partner ? Math.round(f.cash * partner.shareRatio) : f.cash;
+      firmShareNet = partner
+        ? Math.round(firmNetCash * partner.shareRatio)
+        : firmNetCash;
     }
-    return Math.max(0, p.personalCash + p.mudarabaFundBalance + firmShareCash);
+    return Math.max(0, Math.round(p.personalCash + p.mudarabaFundBalance + firmShareNet));
   });
   const maxCap = Math.max(1, ...capitals);
 
   const shares = players.map((p) => {
     const f = findPlayerFirm(firms, p);
-    return f && f.status === 'active' ? Math.max(0, f.lastMarketShare) : 0;
+    if (!f || f.status !== 'active') return 0;
+    const partner = f.musharakaShares?.find((s) => s.playerId === p.id);
+    const rawShare = partner ? f.lastMarketShare * partner.shareRatio : f.lastMarketShare;
+    return Math.max(0, rawShare);
   });
   const maxShare = Math.max(0, ...shares);
 
@@ -1020,7 +1102,8 @@ export function computeLeaderboard(
       const socialScore = Math.round(
         Math.max(0, Math.min(100, (socials[idx] / maxSocial) * 100))
       );
-      const avgForecast = p.forecastCount > 0 ? p.forecastAccuracySum / p.forecastCount : 0.75;
+      // Замени 0 на 0.5, если хочешь нейтральные 50 баллов при отсутствии прогнозов
+      const avgForecast = p.forecastCount > 0 ? p.forecastAccuracySum / p.forecastCount : 0;
       const forecastScore = Math.round(Math.max(0, Math.min(100, avgForecast * 100)));
       const totalScore = Math.round(
         0.4 * capitalScore +

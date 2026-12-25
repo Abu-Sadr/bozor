@@ -174,6 +174,8 @@ describe('Bugfix regression suite', () => {
 
   it('uses active Ijara contracts for capacity bonus, charges rent only while active, and expires cleanly', () => {
     const state = makeFixtureState();
+    // Keep raw-material affordability from limiting production in the second round.
+    state.firms[0].cash = 100_000_000;
     const ij = { ...createIjaraContract('ij_exp', 'firm_0', 1), roundsRemaining: 1 };
     state.firms[0].ijaraContracts = [ij];
     const baseCapacity = state.firms[0].capacity;
