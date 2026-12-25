@@ -268,6 +268,9 @@ export interface TranslationDict {
   lobby_join_btn: string;
   lobby_join_not_found: string;
   lobby_industries_preview: string;
+  lobby_active_room_title: string;
+  lobby_active_room_desc: string;
+  lobby_return_to_game: string;
 
   game_no_room: string;
   game_go_lobby: string;
@@ -334,6 +337,7 @@ export interface TranslationDict {
   game_final_cap_score: string;
   game_final_share_score: string;
   game_final_social_score: string;
+  game_final_forecast_score: string;
   game_btn_leave_room: string;
   game_live_metrics: string;
   game_live_estimated_demand: string;
@@ -362,11 +366,19 @@ export interface TranslationDict {
   game_map_own_firm: string;
   game_map_price_change: string;
   game_map_shortage: string;
+  game_map_spoilage: string;
+  game_map_bankrupt: string;
   game_map_mayor_decree: string;
   game_map_muhtasib_warning: string;
   game_map_round_resolved: string;
   game_map_event_feed: string;
   game_map_no_events: string;
+  game_map_zoom_in: string;
+  game_map_zoom_out: string;
+  game_map_zoom_reset: string;
+  game_map_deal_btn: string;
+  game_map_open_card: string;
+  game_map_pan_hint: string;
   game_event_banner: string;
   game_muhtasib_alerts: string;
   game_pending_offers: string;
@@ -399,6 +411,9 @@ export interface TranslationDict {
 
   teach_title: string;
   teach_subtitle: string;
+  teach_no_room_title: string;
+  teach_no_room_desc: string;
+  teach_host_only: string;
   teach_pause_btn: string;
   teach_resume_btn: string;
   teach_paused_badge: string;

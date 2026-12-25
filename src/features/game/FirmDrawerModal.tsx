@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CartesianGrid,
   Line,
@@ -17,8 +17,18 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { playSfx } from '../../utils/sfx';
 
+export type DrawerTab =
+  | 'buy'
+  | 'chat'
+  | 'musharaka'
+  | 'buyout'
+  | 'mudaraba'
+  | 'proposal'
+  | 'muhtasib';
+
 interface FirmDrawerModalProps {
   firmId: string | null;
+  initialTab?: DrawerTab;
   availableWallet: number;
   firmStock: number;
   effectivePrice: number;
@@ -27,6 +37,7 @@ interface FirmDrawerModalProps {
 
 export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
   firmId,
+  initialTab = 'buy',
   availableWallet,
   firmStock,
   effectivePrice,
@@ -46,9 +57,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
   const respondToFirmDealProposal = useAppStore((s) => s.respondToFirmDealProposal);
   const signalMuhtasib = useAppStore((s) => s.signalMuhtasib);
 
-  const [tab, setTab] = useState<
-    'buy' | 'chat' | 'musharaka' | 'buyout' | 'mudaraba' | 'proposal' | 'muhtasib'
-  >('buy');
+  const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [buyQty, setBuyQty] = useState(1);
   const [chatInput, setChatInput] = useState('');
   const [mushSharePct, setMushSharePct] = useState(50);
@@ -62,6 +71,13 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
   const [proposalAmount, setProposalAmount] = useState('');
   const [muhtasibReason, setMuhtasibReason] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (firmId) {
+      setTab(initialTab);
+      setFeedbackMsg(null);
+    }
+  }, [firmId, initialTab]);
 
   const targetFirm = gameState?.firms.find((f) => f.id === firmId);
   const targetOwner = gameState?.players.find((p) => p.id === targetFirm?.ownerId);
@@ -100,6 +116,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
         (m.fromPlayerId === targetOwner.id && m.toPlayerId === me.id)
     );
   }, [gameState, me, targetOwner]);
+
   const firmProposals = useMemo(() => {
     if (!gameState || !targetFirm || !myFirm) return [];
     return (gameState.dealProposals ?? []).filter(
@@ -113,7 +130,10 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
 
   const monogram = targetFirm.name.replace(/[^A-Za-zА-Яа-я0-9]/g, '').slice(0, 2).toUpperCase() || 'BZ';
   const safePrice = Math.max(1, effectivePrice);
-  const maxBuyable = Math.min(firmStock, Math.floor(availableWallet / safePrice));
+  const targetActive = targetFirm.status === 'active';
+  const maxBuyable = targetActive
+    ? Math.min(firmStock, Math.floor(availableWallet / safePrice))
+    : 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -148,7 +168,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border">
               <div className="text-textSecondary">{t.sb_price_label}</div>
-              <strong>{formatUzs(safePrice, lang)}</strong>
+              <strong>{targetActive ? formatUzs(safePrice, lang) : '—'}</strong>
             </div>
             <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border">
               <div className="text-textSecondary">{t.game_stock_left}</div>
@@ -174,7 +194,9 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
             </div>
             <div className="p-2.5 rounded-xl bg-surfaceAlt border border-border">
               <div className="text-textSecondary">{t.drawer_firm_status}</div>
-              <strong>{targetFirm.status === 'active' ? t.drawer_status_active : t.drawer_status_bankrupt}</strong>
+              <strong className={targetActive ? 'text-success' : 'text-danger'}>
+                {targetActive ? t.drawer_status_active : t.drawer_status_bankrupt}
+              </strong>
             </div>
           </div>
           {targetOwner?.isBot && (
@@ -378,7 +400,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                   />
                   <button
                     type="button"
-                    disabled={!myFirm || myFirm.status !== 'active'}
+                    disabled={!targetActive || !myFirm || myFirm.status !== 'active'}
                     onClick={() => {
                       const ok = sendDealOffer({
                         kind: 'musharaka',
@@ -422,7 +444,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                   />
                   <button
                     type="button"
-                    disabled={!myFirm || myFirm.status !== 'active' || myFirm.cash < buyoutPrice}
+                    disabled={!targetActive || !myFirm || myFirm.status !== 'active' || myFirm.cash < buyoutPrice}
                     onClick={() => {
                       const ok = sendDealOffer({
                         kind: 'buyout',
@@ -469,7 +491,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                   </label>
                   <button
                     type="button"
-                    disabled={me.personalCash < mudAmount}
+                    disabled={!targetActive || me.personalCash < mudAmount}
                     onClick={() => {
                       const ok = sendDealOffer({
                         kind: 'mudaraba_p2p',
@@ -541,7 +563,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                       </label>
                       <button
                         type="button"
-                        disabled={!proposalTerms.trim() || (proposalKind === 'mudaraba_partner' && !proposalAmount)}
+                        disabled={!targetActive || !proposalTerms.trim() || (proposalKind === 'mudaraba_partner' && !proposalAmount)}
                         onClick={() => {
                           const amount = proposalAmount.trim() ? Number(proposalAmount) : undefined;
                           const sent = sendFirmDealProposal(

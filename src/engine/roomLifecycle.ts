@@ -298,7 +298,8 @@ export function createRestartedRoomState(state: GameState): GameState {
     activeEvents: [event],
     nextRoundReadyPlayerIds: [],
     restartReadyPlayerIds: [],
-    isPaused: false
+    isPaused: false,
+    pendingTeacherEvent: null
   };
 }
 
@@ -346,6 +347,9 @@ export function markPlayerLeftRoom(state: GameState, playerId: string): GameStat
   const promotedHostId = player.isHost ? remainingHumans[0]?.id : undefined;
   const updated: GameState = {
     ...state,
+    phaseDeadlineMs: remainingHumans.length === 0 ? null : state.phaseDeadlineMs,
+    isPaused: remainingHumans.length === 0 ? false : state.isPaused,
+    pendingTeacherEvent: remainingHumans.length === 0 ? null : state.pendingTeacherEvent,
     players: state.players.map((candidate) => {
       if (candidate.id === playerId) return botPlayer;
       if (candidate.id === promotedHostId) return { ...candidate, isHost: true };

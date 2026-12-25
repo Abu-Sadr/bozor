@@ -30,6 +30,9 @@ function generateRoomCode(): string {
 export const LobbyPage: React.FC = () => {
   const { t, lang } = useTranslation();
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
+  const gameState = useAppStore((s) => s.gameState);
+  const setRoute = useAppStore((s) => s.setRoute);
+  const leaveRoom = useAppStore((s) => s.leaveRoom);
   const onlineMode = useAppStore((s) => s.onlineMode);
   const setOnlineMode = useAppStore((s) => s.setOnlineMode);
   const createGameRoom = useAppStore((s) => s.createGameRoom);
@@ -51,6 +54,40 @@ export const LobbyPage: React.FC = () => {
   const [joinError, setJoinError] = useState<'not_found' | 'request_failed' | null>(null);
   const [createError, setCreateError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (gameState) {
+    return (
+      <div className="max-w-lg mx-auto bg-surface border border-border rounded-2xl p-6 text-center space-y-4">
+        <div className="font-bold text-lg flex items-center justify-center gap-2">
+          <IconDomeBuilding className="w-5 h-5 text-accent" />
+          <span>{t.lobby_active_room_title.replace('{code}', gameState.settings.roomCode)}</span>
+        </div>
+        <p className="text-xs sm:text-sm text-textSecondary">{t.lobby_active_room_desc}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              playSfx('click', sfxEnabled);
+              setRoute('game');
+            }}
+            className="touch-target px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText font-semibold text-sm"
+          >
+            {t.lobby_return_to_game}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playSfx('click', sfxEnabled);
+              void leaveRoom();
+            }}
+            className="touch-target px-4 py-2.5 rounded-xl border border-danger text-danger font-semibold text-sm hover:bg-surfaceAlt"
+          >
+            {t.game_btn_leave_room}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const selectedCase = LOBBY_CASES[caseId];
 

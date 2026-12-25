@@ -791,13 +791,7 @@ export const useAppStore = create<AppStoreState>()(
           set({ gameState: updated });
           localTransport.broadcastState(updated);
         } else if (msg.type === 'TEACHER_CONTROL') {
-          const updated: GameState = {
-            ...gs,
-            isPaused: msg.isPaused ?? gs.isPaused,
-            pendingTeacherEvent: msg.shock !== undefined ? msg.shock : gs.pendingTeacherEvent
-          };
-          set({ gameState: updated });
-          localTransport.broadcastState(updated);
+          return;
         }
       },
 
@@ -1206,7 +1200,15 @@ export const useAppStore = create<AppStoreState>()(
         const gs = get().gameState;
         const pid = get().localPlayerId;
         const me = gs?.players.find((player) => player.id === pid);
-        if (!gs || !me || me.isBot) return;
+        if (!gs || !me || me.isBot) {
+          set({
+            route: 'lobby',
+            gameState: null,
+            appliedToTurnDecision: null,
+            lastActionError: null
+          });
+          return;
+        }
 
         if (get().onlineMode && isSupabaseConfigured) {
           try {
@@ -1227,11 +1229,15 @@ export const useAppStore = create<AppStoreState>()(
           });
         } else {
           const updated = markPlayerLeftRoom(gs, pid);
-          set({ gameState: updated });
           localTransport.broadcastState(updated);
         }
 
-        set({ route: 'lobby', gameState: null, appliedToTurnDecision: null });
+        set({
+          route: 'lobby',
+          gameState: null,
+          appliedToTurnDecision: null,
+          lastActionError: null
+        });
       },
 
       sendDirectMessage: (recipientId, text) => {
@@ -1947,11 +1953,11 @@ export const useAppStore = create<AppStoreState>()(
         const pid = get().localPlayerId;
         if (!gs) return;
         const me = gs.players.find((p) => p.id === pid);
+        if (!me?.isHost) return;
         const nextPaused = !gs.isPaused;
-        const transport = getActiveTransport(get().onlineMode);
-        if ((get().onlineMode && isSupabaseConfigured) || !me?.isHost) {
+        if (get().onlineMode && isSupabaseConfigured) {
           reportRemoteFailure(
-            transport.sendMessage({
+            getActiveTransport(true).sendMessage({
               type: 'TEACHER_CONTROL',
               roomCode: gs.settings.roomCode,
               isPaused: nextPaused
@@ -1970,10 +1976,10 @@ export const useAppStore = create<AppStoreState>()(
         const pid = get().localPlayerId;
         if (!gs) return;
         const me = gs.players.find((p) => p.id === pid);
-        const transport = getActiveTransport(get().onlineMode);
-        if ((get().onlineMode && isSupabaseConfigured) || !me?.isHost) {
+        if (!me?.isHost) return;
+        if (get().onlineMode && isSupabaseConfigured) {
           reportRemoteFailure(
-            transport.sendMessage({
+            getActiveTransport(true).sendMessage({
               type: 'TEACHER_CONTROL',
               roomCode: gs.settings.roomCode,
               shock

@@ -990,30 +990,43 @@ export function computeLeaderboard(
       const partner = f.musharakaShares?.find((s) => s.playerId === p.id);
       firmShareCash = partner ? Math.round(f.cash * partner.shareRatio) : f.cash;
     }
-    return p.personalCash + p.mudarabaFundBalance + firmShareCash;
+    return Math.max(0, p.personalCash + p.mudarabaFundBalance + firmShareCash);
   });
   const maxCap = Math.max(1, ...capitals);
 
   const shares = players.map((p) => {
     const f = findPlayerFirm(firms, p);
-    return f && f.status === 'active' ? f.lastMarketShare : 0;
+    return f && f.status === 'active' ? Math.max(0, f.lastMarketShare) : 0;
   });
-  const maxShare = Math.max(0.01, ...shares);
+  const maxShare = Math.max(0, ...shares);
 
   const socials = players.map(
-    (p) => p.sadaqaGiven + p.mudarabaFundBalance * 0.5 + p.trustScore * 100_000
+    (p) =>
+      Math.max(0, p.sadaqaGiven) +
+      Math.max(0, p.mudarabaFundBalance) * 0.5 +
+      Math.max(0, p.trustScore) * 100_000
   );
   const maxSocial = Math.max(1, ...socials);
 
   return players
     .map((p, idx) => {
-      const capitalScore = Number(((capitals[idx] / maxCap) * 40).toFixed(1));
-      const marketShareScore = Number(((shares[idx] / maxShare) * 20).toFixed(1));
-      const socialScore = Number(((socials[idx] / maxSocial) * 25).toFixed(1));
+      const capitalScore = Math.round(
+        Math.max(0, Math.min(100, (capitals[idx] / maxCap) * 100))
+      );
+      const marketShareScore =
+        maxShare > 0
+          ? Math.round(Math.max(0, Math.min(100, (shares[idx] / maxShare) * 100)))
+          : 0;
+      const socialScore = Math.round(
+        Math.max(0, Math.min(100, (socials[idx] / maxSocial) * 100))
+      );
       const avgForecast = p.forecastCount > 0 ? p.forecastAccuracySum / p.forecastCount : 0.75;
-      const forecastScore = Number((Math.max(0, Math.min(1, avgForecast)) * 15).toFixed(1));
-      const totalScore = Number(
-        (capitalScore + marketShareScore + socialScore + forecastScore).toFixed(1)
+      const forecastScore = Math.round(Math.max(0, Math.min(100, avgForecast * 100)));
+      const totalScore = Math.round(
+        0.4 * capitalScore +
+          0.2 * marketShareScore +
+          0.25 * socialScore +
+          0.15 * forecastScore
       );
 
       return {
@@ -1029,5 +1042,5 @@ export function computeLeaderboard(
         isBankrupt: p.isBankrupt
       };
     })
-    .sort((a, b) => b.totalScore - a.totalScore);
+    .sort((a, b) => b.totalScore - a.totalScore || b.endingCapital - a.endingCapital);
 }

@@ -26,20 +26,42 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
   const setSfxEnabled = useAppStore((s) => s.setSfxEnabled);
   const gameState = useAppStore((s) => s.gameState);
+  const localPlayerId = useAppStore((s) => s.localPlayerId);
 
-  const navItems: Array<{ id: AppRoute; label: string; icon: React.ReactNode }> = [
+  const hasRoom = Boolean(gameState);
+  const isHost = Boolean(
+    gameState?.players.find((player) => player.id === localPlayerId)?.isHost
+  );
+
+  const navItems: Array<{
+    id: AppRoute;
+    label: string;
+    icon: React.ReactNode;
+    disabled?: boolean;
+  }> = [
     { id: 'sandbox', label: t.nav_sandbox, icon: <IconChartBar className="w-5 h-5" /> },
-    { id: 'lobby', label: t.nav_lobby, icon: <IconDomeBuilding className="w-5 h-5" /> },
+    {
+      id: 'lobby',
+      label: t.nav_lobby,
+      icon: <IconDomeBuilding className="w-5 h-5" />,
+      disabled: hasRoom
+    },
     { id: 'game', label: t.nav_game, icon: <IconStorefront className="w-5 h-5" /> },
     { id: 'bank', label: t.nav_bank, icon: <IconCoins className="w-5 h-5" /> },
     { id: 'zakat', label: t.nav_zakat, icon: <IconShieldCheck className="w-5 h-5" /> },
     { id: 'mayor', label: t.nav_mayor, icon: <IconScale className="w-5 h-5" /> },
-    { id: 'teacher', label: t.nav_teacher, icon: <IconBook className="w-5 h-5" /> },
+    {
+      id: 'teacher',
+      label: t.nav_teacher,
+      icon: <IconBook className="w-5 h-5" />,
+      disabled: hasRoom && !isHost
+    },
     { id: 'halal', label: t.nav_halal, icon: <IconShieldCheck className="w-5 h-5" /> },
     { id: 'settings', label: t.nav_settings, icon: <IconGear className="w-5 h-5" /> }
   ];
 
-  const handleNav = (id: AppRoute) => {
+  const handleNav = (id: AppRoute, disabled?: boolean) => {
+    if (disabled) return;
     playSfx('click', sfxEnabled);
     setRoute(id);
   };
@@ -48,28 +70,42 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     <div className="min-h-screen flex flex-col bg-bg text-textPrimary">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => handleNav('sandbox')}
-            className="flex items-center gap-2.5 text-left touch-target"
-          >
-            <div className="w-9 h-9 rounded-xl bg-accent text-accentText flex items-center justify-center font-bold text-lg shadow-sm">
-              B
-            </div>
-            <div>
-              <div className="font-bold text-base leading-tight flex items-center gap-1.5">
-                <span>{t.appTitle}</span>
-                {gameState && (
-                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-surfaceAlt text-accent border border-border">
-                    {gameState.settings.roomCode}
-                  </span>
-                )}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleNav('sandbox')}
+              className="flex items-center gap-2.5 text-left touch-target min-w-0"
+            >
+              <div className="w-9 h-9 rounded-xl bg-accent text-accentText flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
+                B
               </div>
-              <div className="text-xs text-textSecondary hidden sm:block">{t.appSubtitle}</div>
-            </div>
-          </button>
+              <div className="min-w-0">
+                <div className="font-bold text-base leading-tight truncate">{t.appTitle}</div>
+                <div className="text-xs text-textSecondary hidden sm:block truncate">{t.appSubtitle}</div>
+              </div>
+            </button>
+            {gameState && (
+              <button
+                type="button"
+                onClick={() => handleNav('game')}
+                className="touch-target px-2.5 py-1 rounded-lg bg-surfaceAlt text-accent border border-border hover:border-accent text-xs font-bold shrink-0"
+                title={t.lobby_return_to_game}
+              >
+                {gameState.settings.roomCode}
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-1.5">
+            {gameState && route !== 'game' && (
+              <button
+                type="button"
+                onClick={() => handleNav('game')}
+                className="touch-target px-3 py-1.5 rounded-xl bg-accent text-accentText text-xs font-semibold"
+              >
+                {t.lobby_return_to_game}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSfxEnabled(!sfxEnabled)}
@@ -89,8 +125,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleNav(item.id)}
-                  className={`touch-target px-3 py-2.5 text-sm font-medium flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
+                  disabled={item.disabled}
+                  onClick={() => handleNav(item.id, item.disabled)}
+                  className={`touch-target px-3 py-2.5 text-sm font-medium flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                     active
                       ? 'border-accent text-accent'
                       : 'border-transparent text-textSecondary hover:text-textPrimary'
@@ -121,8 +158,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleNav(item.id)}
-                className={`min-h-[48px] flex flex-col items-center justify-center rounded-lg px-1 text-[10px] font-medium ${
+                disabled={item.disabled}
+                onClick={() => handleNav(item.id, item.disabled)}
+                className={`min-h-[48px] flex flex-col items-center justify-center rounded-lg px-1 text-[10px] font-medium disabled:opacity-40 disabled:cursor-not-allowed ${
                   active ? 'text-accent bg-surfaceAlt' : 'text-textSecondary'
                 }`}
               >
@@ -137,8 +175,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             <button
               key={item.id}
               type="button"
-              onClick={() => handleNav(item.id)}
-              className={`min-h-[44px] px-1 rounded font-medium flex items-center justify-center gap-1 ${
+              disabled={item.disabled}
+              onClick={() => handleNav(item.id, item.disabled)}
+              className={`min-h-[44px] px-1 rounded font-medium flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed ${
                 route === item.id ? 'text-accent bg-surface' : 'text-textSecondary'
               }`}
             >

@@ -1,9 +1,10 @@
-import React from 'react';
-import type { FirmState, GameState, Language, PlayerState } from '../../engine/types';
-import { getSeasonalMultiplier } from '../../engine/demand';
-import { formatUzs } from '../../engine/format';
+import React, { useRef, useState } from 'react';
 import { CITIES } from '../../data/cities';
+import { getSeasonalMultiplier } from '../../engine/demand';
+import { formatUzs, formatUzsCompact } from '../../engine/format';
+import type { CityId, FirmState, GameState, Language, PlayerState } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
+import type { DrawerTab } from './FirmDrawerModal';
 
 export interface CityFirmOfferInfo {
   firm: FirmState;
@@ -11,84 +12,273 @@ export interface CityFirmOfferInfo {
   effectivePrice: number;
   stock: number;
   isOwn: boolean;
+  spoiledUnits?: number;
+  unmetDemand?: number;
 }
 
 interface CityMapPanelProps {
   offers: CityFirmOfferInfo[];
   gameState: GameState;
   lang: Language;
-  onSelectFirm: (firmId: string) => void;
+  onSelectFirm: (firmId: string, initialTab?: DrawerTab) => void;
 }
 
-const CityScenery: React.FC<{ cityId: GameState['settings']['cityId'] }> = ({ cityId }) => (
-  <svg
-    viewBox="0 0 1000 1000"
-    preserveAspectRatio="none"
-    className="absolute inset-0 h-full w-full"
-    aria-hidden="true"
-  >
-    <defs>
-      <pattern id="city-map-grid" width="48" height="48" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <path d="M 0 0 L 0 48 M 0 0 L 48 0" className="stroke-border" strokeWidth="1" opacity=".35" />
-      </pattern>
-      <pattern id="city-map-brick" width="36" height="20" patternUnits="userSpaceOnUse">
-        <path d="M0 0H36M0 10H36M18 0V10M0 10V20M36 10V20" className="stroke-warning" strokeWidth="1" opacity=".18" />
-      </pattern>
-    </defs>
-    <rect width="1000" height="1000" className="fill-surfaceAlt" />
-    <rect width="1000" height="1000" fill="url(#city-map-grid)" opacity=".55" />
+const SVG_W = 960;
+const SVG_H = 620;
+const ISO_OX = 480;
+const ISO_OY = 86;
+const ISO_X = 40;
+const ISO_Y = 20;
 
-    {cityId === 'tashkent' && (
-      <g>
-        <path d="M-40 300H1040M-40 710H1040M330 -40V1040M720 -40V1040" className="stroke-border" strokeWidth="52" />
-        <path d="M-40 300H1040M-40 710H1040M330 -40V1040M720 -40V1040" className="stroke-surface" strokeWidth="32" />
-        <path d="M0 300H1000M0 710H1000M330 0V1000M720 0V1000" className="stroke-warning" strokeWidth="2" strokeDasharray="12 16" opacity=".6" />
-        <rect x="70" y="70" width="180" height="150" rx="8" className="fill-success/15 stroke-success/40" strokeWidth="4" />
-        <rect x="785" y="785" width="150" height="130" rx="8" className="fill-success/15 stroke-success/40" strokeWidth="4" />
-        <path d="M100 120h120v55H100zM815 825h90v45h-90z" className="fill-success/25 stroke-success/40" strokeWidth="3" />
-        <path d="M390 90h250v150H390zM390 770h250v140H390zM80 390h180v250H80zM780 390h150v250H780z" className="fill-surface stroke-border" strokeWidth="4" />
-        <path d="M430 125h55v75h-55zM510 125h55v75h-55zM430 805h55v65h-55zM510 805h55v65h-55z" className="fill-accent/20" />
-      </g>
-    )}
+function isoPt(gx: number, gy: number, gz = 0): { x: number; y: number } {
+  return {
+    x: ISO_OX + (gx - gy) * ISO_X,
+    y: ISO_OY + (gx + gy) * ISO_Y - gz
+  };
+}
 
-    {cityId === 'samarkand' && (
-      <g>
-        <path d="M-40 500H1040M500 -40V1040" className="stroke-warning/30" strokeWidth="44" />
-        <path d="M-40 500H1040M500 -40V1040" className="stroke-surface" strokeWidth="27" />
-        <path d="M170 195h660v610H170z" className="fill-accent/10 stroke-accent/50" strokeWidth="5" />
-        <path d="M230 700V410a105 105 0 0 1 210 0v290M560 700V410a105 105 0 0 1 210 0v290" className="fill-surface stroke-accent" strokeWidth="18" />
-        <path d="M280 700V420a55 55 0 0 1 110 0v280M610 700V420a55 55 0 0 1 110 0v280" className="fill-accent/10 stroke-accent/60" strokeWidth="7" />
-        <path d="M440 340a60 60 0 0 1 120 0v55H440zM445 340a55 55 0 0 1 110 0" className="fill-accent/25 stroke-accent" strokeWidth="8" />
-        <path d="M110 100h130v60H110zM760 100h130v60H760zM110 840h130v60H110zM760 840h130v60H760z" className="fill-warning/10 stroke-warning/40" strokeWidth="4" />
-        <path d="M500 560v130M470 600h60M470 650h60" className="stroke-accent/50" strokeWidth="6" />
-      </g>
-    )}
+function pts(points: Array<{ x: number; y: number }>): string {
+  return points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+}
 
-    {cityId === 'bukhara' && (
-      <g>
-        <path d="M-20 440H1020M-20 620H1020" className="stroke-warning/30" strokeWidth="34" />
-        <path d="M-20 440H1020M-20 620H1020" className="stroke-surface" strokeWidth="19" />
-        <path d="M120 95h250v275H120zM630 85h250v285H630zM80 690h270v220H80zM650 690h250v220H650z" fill="url(#city-map-brick)" className="stroke-warning/50" strokeWidth="5" />
-        <path d="M190 370V260a55 55 0 0 1 110 0v110M700 370V245a55 55 0 0 1 110 0v125M150 890V790a60 60 0 0 1 120 0v100M700 890V785a65 65 0 0 1 130 0v105" className="fill-surface stroke-warning" strokeWidth="12" />
-        <path d="M165 210a80 80 0 0 1 160 0v25H165zM675 195a80 80 0 0 1 160 0v25H675z" className="fill-warning/20 stroke-warning" strokeWidth="9" />
-        <path d="M460 80v310M410 145h100M410 265h100M430 690v230" className="stroke-warning/50" strokeWidth="8" strokeDasharray="10 14" />
-      </g>
-    )}
+function isoTile(gx: number, gy: number, w: number, d: number, gz = 0): string {
+  return pts([
+    isoPt(gx, gy, gz),
+    isoPt(gx + w, gy, gz),
+    isoPt(gx + w, gy + d, gz),
+    isoPt(gx, gy + d, gz)
+  ]);
+}
 
-    {cityId === 'fergana' && (
+interface IsoBoxProps {
+  gx: number;
+  gy: number;
+  w: number;
+  d: number;
+  h: number;
+  gz?: number;
+  topFill: string;
+  leftFill: string;
+  rightFill: string;
+  stroke?: string;
+  opacity?: number;
+}
+
+const IsoBox: React.FC<IsoBoxProps> = ({
+  gx,
+  gy,
+  w,
+  d,
+  h,
+  gz = 0,
+  topFill,
+  leftFill,
+  rightFill,
+  stroke = 'var(--color-border)',
+  opacity = 1
+}) => {
+  const p01 = isoPt(gx, gy + d, gz);
+  const p11 = isoPt(gx + w, gy + d, gz);
+  const p10 = isoPt(gx + w, gy, gz);
+
+  const t00 = isoPt(gx, gy, gz + h);
+  const t10 = isoPt(gx + w, gy, gz + h);
+  const t11 = isoPt(gx + w, gy + d, gz + h);
+  const t01 = isoPt(gx, gy + d, gz + h);
+
+  return (
+    <g opacity={opacity}>
+      <polygon points={pts([p01, p11, t11, t01])} fill={leftFill} stroke={stroke} strokeWidth={1.1} />
+      <polygon points={pts([p11, p10, t10, t11])} fill={rightFill} stroke={stroke} strokeWidth={1.1} />
+      <polygon points={pts([t00, t10, t11, t01])} fill={topFill} stroke={stroke} strokeWidth={1.1} />
+    </g>
+  );
+};
+
+interface IsoDomeProps {
+  cx: number;
+  cy: number;
+  gz: number;
+  rx: number;
+  ry: number;
+  height: number;
+  fill: string;
+  ribColor?: string;
+  spireHeight?: number;
+}
+
+const IsoDome: React.FC<IsoDomeProps> = ({
+  cx,
+  cy,
+  gz,
+  rx,
+  ry,
+  height,
+  fill,
+  ribColor = 'rgba(255,255,255,0.28)',
+  spireHeight = 14
+}) => {
+  const center = isoPt(cx, cy, gz);
+  return (
+    <g>
+      <ellipse
+        cx={center.x}
+        cy={center.y}
+        rx={rx}
+        ry={ry}
+        fill={fill}
+        stroke="var(--color-border)"
+        strokeWidth={1.1}
+      />
+      <path
+        d={`M ${center.x - rx} ${center.y} C ${center.x - rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y} Z`}
+        fill={fill}
+        stroke="var(--color-border)"
+        strokeWidth={1.1}
+      />
+      <path
+        d={`M ${center.x} ${center.y - height * 0.86} C ${center.x - rx * 0.38} ${center.y - height * 0.45}, ${center.x - rx * 0.38} ${center.y - 2}, ${center.x - rx * 0.25} ${center.y + ry * 0.45}`}
+        fill="none"
+        stroke={ribColor}
+        strokeWidth={1.3}
+      />
+      <path
+        d={`M ${center.x} ${center.y - height * 0.86} C ${center.x + rx * 0.38} ${center.y - height * 0.45}, ${center.x + rx * 0.38} ${center.y - 2}, ${center.x + rx * 0.25} ${center.y + ry * 0.45}`}
+        fill="none"
+        stroke={ribColor}
+        strokeWidth={1.3}
+      />
+      <line
+        x1={center.x}
+        y1={center.y - height * 0.86}
+        x2={center.x}
+        y2={center.y - height * 0.86 - spireHeight}
+        stroke="var(--color-warning)"
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+      <circle
+        cx={center.x}
+        cy={center.y - height * 0.86 - spireHeight}
+        r={2.8}
+        fill="var(--color-warning)"
+      />
+    </g>
+  );
+};
+
+// Pure geometric greenery (zero taswir / living creatures)
+const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: number }> = ({
+  gx,
+  gy,
+  gz = 0,
+  scale = 1
+}) => {
+  const base = isoPt(gx, gy, gz);
+  return (
+    <g>
+      <line
+        x1={base.x}
+        y1={base.y}
+        x2={base.x}
+        y2={base.y - 10 * scale}
+        stroke="var(--color-warning)"
+        strokeWidth={2.2 * scale}
+      />
+      <polygon
+        points={`${base.x},${base.y - 24 * scale} ${base.x + 11 * scale},${base.y - 13 * scale} ${base.x},${base.y - 6 * scale} ${base.x - 11 * scale},${base.y - 13 * scale}`}
+        fill="var(--color-success)"
+        fillOpacity={0.78}
+        stroke="var(--color-border)"
+        strokeWidth={0.9}
+      />
+    </g>
+  );
+};
+
+const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
+  if (cityId === 'tashkent') {
+    return (
       <g>
-        <path d="M-40 330H1040M-40 690H1040" className="stroke-border" strokeWidth="38" />
-        <path d="M-40 330H1040M-40 690H1040" className="stroke-surface" strokeWidth="22" />
-        <path d="M90 90h300v175H90zM610 90h300v175H610zM100 745h320v165H100zM590 745h320v165H590z" className="fill-success/10 stroke-success/40" strokeWidth="5" />
-        <path d="M140 130h75v95h-75zM245 130h105v95H245zM660 130h95v95h-95zM785 130h85v95h-85zM150 785h100v85H150zM275 785h105v85H275zM640 785h100v85H640zM770 785h95v85h-95z" className="fill-surface stroke-border" strokeWidth="4" />
-        <path d="M425 85h150v180H425zM440 105h120v140H440zM430 750h140v160H430z" className="fill-success/15 stroke-success/50" strokeWidth="5" />
-        <path d="M465 130h70v70h-70zM455 785h90v80h-90z" className="fill-accent/20 stroke-accent/40" strokeWidth="4" />
-        <path d="M-20 510h1040M500 -20v1040" className="stroke-accent/30" strokeWidth="14" />
-        <path d="M-20 510h1040M500 -20v1040" className="stroke-surface" strokeWidth="7" />
+        <polygon points={isoTile(4.0, 4.0, 2.0, 2.0, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.3} />
+        <IsoBox gx={4.3} gy={4.3} w={1.4} d={1.4} h={16} topFill="#14b8a6" leftFill="#0f766e" rightFill="#115e59" />
+        <IsoDome cx={5.0} cy={5.0} gz={16} rx={36} ry={17} height={36} fill="#0d9488" />
+        <IsoBox gx={0.35} gy={0.35} w={0.9} d={0.9} h={46} topFill="#38bdf8" leftFill="#0284c7" rightFill="#0369a1" />
+        <IsoBox gx={0.45} gy={0.45} w={0.6} d={0.6} h={16} gz={46} topFill="#7dd3fc" leftFill="#0ea5e9" rightFill="#0284c7" />
+        <IsoBox gx={8.75} gy={0.35} w={0.9} d={0.9} h={40} topFill="#2dd4bf" leftFill="#0d9488" rightFill="#0f766e" />
+        <IsoGardenTree gx={0.6} gy={9.2} scale={1.1} />
+        <IsoGardenTree gx={9.3} gy={9.2} scale={1.1} />
+        <IsoGardenTree gx={3.9} gy={4.2} scale={0.85} />
+        <IsoGardenTree gx={6.1} gy={5.8} scale={0.85} />
       </g>
-    )}
-  </svg>
-);
+    );
+  }
+
+  if (cityId === 'samarkand') {
+    return (
+      <g>
+        <polygon points={isoTile(3.85, 3.85, 2.3, 2.3, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.4} />
+        <IsoBox gx={4.35} gy={4.0} w={1.3} d={0.9} h={28} topFill="#e2c799" leftFill="#c8a56f" rightFill="#a78450" />
+        <IsoBox gx={4.7} gy={4.82} w={0.6} d={0.14} h={34} topFill="#2dd4bf" leftFill="#0d9488" rightFill="#0f766e" />
+        <IsoDome cx={5.0} cy={4.4} gz={28} rx={22} ry={11} height={28} fill="#0891b2" />
+        <IsoDome cx={4.55} cy={4.4} gz={24} rx={13} ry={7} height={18} fill="#0d9488" spireHeight={9} />
+        <IsoBox gx={4.2} gy={4.8} w={0.22} d={0.22} h={48} topFill="#5eead4" leftFill="#0f766e" rightFill="#115e59" />
+        <IsoBox gx={5.6} gy={4.8} w={0.22} d={0.22} h={48} topFill="#5eead4" leftFill="#0f766e" rightFill="#115e59" />
+        <IsoBox gx={0.4} gy={0.4} w={0.95} d={0.95} h={22} topFill="#e2c799" leftFill="#c8a56f" rightFill="#a78450" />
+        <IsoDome cx={0.87} cy={0.87} gz={22} rx={17} ry={8.5} height={18} fill="#0d9488" />
+        <IsoGardenTree gx={4.2} gy={5.85} scale={0.9} />
+        <IsoGardenTree gx={5.85} gy={5.85} scale={0.9} />
+      </g>
+    );
+  }
+
+  if (cityId === 'bukhara') {
+    return (
+      <g>
+        <polygon points={isoTile(4.1, 5.15, 1.8, 0.9, 0)} fill="#0ea5e9" fillOpacity={0.62} stroke="var(--color-border)" strokeWidth={1.5} />
+        <IsoBox gx={4.2} gy={3.95} w={1.6} d={1.0} h={16} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
+        <IsoDome cx={4.65} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#d97706" />
+        <IsoDome cx={5.35} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#b45309" />
+        <IsoBox gx={5.6} gy={3.95} w={0.46} d={0.46} h={58} topFill="#f59e0b" leftFill="#b45309" rightFill="#92400e" />
+        <IsoBox gx={5.54} gy={3.89} w={0.58} d={0.58} h={9} gz={58} topFill="#fbbf24" leftFill="#d97706" rightFill="#b45309" />
+        <IsoBox gx={8.7} gy={8.7} w={0.9} d={0.9} h={18} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
+        <IsoDome cx={9.15} cy={9.15} gz={18} rx={16} ry={8} height={16} fill="#b45309" />
+        <IsoGardenTree gx={4.05} gy={5.9} scale={0.85} />
+        <IsoGardenTree gx={5.95} gy={5.9} scale={0.85} />
+      </g>
+    );
+  }
+
+  return (
+    <g>
+      <polygon points={isoTile(0.2, 4.15, 9.6, 0.25, 0)} fill="#0ea5e9" fillOpacity={0.5} stroke="none" />
+      <polygon points={isoTile(4.1, 4.35, 1.8, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-success)" strokeWidth={1.3} />
+      <IsoBox gx={4.35} gy={4.5} w={1.3} d={1.1} h={20} topFill="#34d399" leftFill="#059669" rightFill="#047857" />
+      <IsoDome cx={5.0} cy={5.05} gz={20} rx={24} ry={11} height={22} fill="#0d9488" />
+      <polygon points={isoTile(0.3, 0.3, 1.1, 1.1, 0)} fill="var(--color-success)" fillOpacity={0.2} stroke="var(--color-success)" strokeWidth={1} />
+      <polygon points={isoTile(8.6, 8.6, 1.1, 1.1, 0)} fill="var(--color-success)" fillOpacity={0.2} stroke="var(--color-success)" strokeWidth={1} />
+      <IsoGardenTree gx={0.65} gy={0.65} scale={1.15} />
+      <IsoGardenTree gx={1.1} gy={1.05} scale={0.95} />
+      <IsoGardenTree gx={9.0} gy={8.9} scale={1.15} />
+      <IsoGardenTree gx={9.3} gy={9.4} scale={0.95} />
+      <IsoGardenTree gx={4.1} gy={5.7} scale={0.85} />
+      <IsoGardenTree gx={5.9} gy={4.5} scale={0.85} />
+    </g>
+  );
+};
+
+const FIRM_LOTS: Array<{ gx: number; gy: number }> = [
+  { gx: 1.5, gy: 1.6 },
+  { gx: 7.3, gy: 1.6 },
+  { gx: 1.5, gy: 7.2 },
+  { gx: 7.3, gy: 7.2 },
+  { gx: 3.05, gy: 1.35 },
+  { gx: 5.75, gy: 1.35 },
+  { gx: 1.35, gy: 3.15 },
+  { gx: 7.45, gy: 3.15 },
+  { gx: 3.05, gy: 7.45 },
+  { gx: 5.75, gy: 7.45 }
+];
 
 export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   offers,
@@ -101,6 +291,66 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const seasonalMultiplier = getSeasonalMultiplier(city, gameState.currentRound);
   const latestReport = gameState.reports[gameState.reports.length - 1];
   const previousReport = gameState.reports[gameState.reports.length - 2];
+
+  const [zoom, setZoom] = useState<number>(1);
+  const [selectedMapFirmId, setSelectedMapFirmId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  }>({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0
+  });
+
+  const handleZoomIn = () => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))));
+  const handleZoomOut = () => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))));
+  const handleZoomReset = () => {
+    setZoom(1);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!scrollRef.current) return;
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: scrollRef.current.scrollLeft,
+      scrollTop: scrollRef.current.scrollTop
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active || !scrollRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    const dy = e.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+      dragRef.current.moved = true;
+    }
+    if (dragRef.current.moved) {
+      scrollRef.current.scrollLeft = dragRef.current.scrollLeft - dx;
+      scrollRef.current.scrollTop = dragRef.current.scrollTop - dy;
+    }
+  };
+
+  const handleMouseUp = () => {
+    dragRef.current.active = false;
+  };
+
+  const selectedOffer = offers.find((o) => o.firm.id === selectedMapFirmId) ?? null;
+
   const eventItems: Array<{ id: string; round: number; label: string; detail: string; tone: string }> = [];
 
   if (latestReport) {
@@ -140,6 +390,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   }
 
   for (const offer of offers) {
+    if (offer.firm.status !== 'active') continue;
     const previousFirmReport = latestReport?.firmReports.find((item) => item.firmId === offer.firm.id);
     if (previousFirmReport && previousFirmReport.effectivePrice !== offer.effectivePrice) {
       eventItems.push({
@@ -208,15 +459,15 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
     }
   }
 
-  const sortedEvents = eventItems
-    .sort((a, b) => b.round - a.round)
-    .slice(0, 8);
-  const columns = 2;
-  const rows = Math.ceil(offers.length / columns);
+  const sortedEvents = eventItems.sort((a, b) => b.round - a.round).slice(0, 8);
+
+  const canvasPxWidth = Math.round(680 * zoom);
+  const canvasPxHeight = Math.round((canvasPxWidth * SVG_H) / SVG_W);
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-surfaceAlt p-3 text-xs">
+      {/* Situation strip */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surfaceAlt p-3 text-xs">
         <span className="font-bold text-accent">{t.game_map_situation}</span>
         <span>{t.game_tax_short}: <strong>{Math.round(gameState.policy.profitTaxRate * 100)}%</strong></span>
         <span>{t.game_sales_tax_short}: <strong>{Math.round((gameState.policy.salesTaxRate ?? 0) * 100)}%</strong></span>
@@ -236,57 +487,370 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
         )}
       </div>
 
-      <div className="relative isolate aspect-[3/4] overflow-hidden rounded-2xl border border-border sm:aspect-[16/10]">
-        <CityScenery cityId={gameState.settings.cityId} />
-        <div className="absolute inset-0 bg-gradient-to-br from-surface/5 via-transparent to-accent/10" aria-hidden="true" />
-        {offers.map(({ firm, effectivePrice, stock, isOwn }, index) => {
-          const row = Math.floor(index / columns);
-          const column = index % columns;
-          const left = column === 0 ? '4%' : '52%';
-          const top = `${((row + 0.5) / rows) * 100}%`;
-          const stockPct = firm.capacity > 0 ? Math.min(100, Math.round((stock / firm.capacity) * 100)) : 0;
-          const stockColor = stock === 0
-            ? 'bg-danger'
-            : stockPct <= 25
-              ? 'bg-warning'
-              : 'bg-success';
-          const monogram = firm.name.replace(/[^A-Za-zА-Яа-я0-9]/g, '').slice(0, 2).toUpperCase() || 'BZ';
-
-          return (
-            <button
-              key={firm.id}
-              type="button"
-              onClick={() => onSelectFirm(firm.id)}
-              aria-label={`${firm.name}, ${formatUzs(effectivePrice, lang)}`}
-              className={`absolute z-10 flex min-h-[76px] w-[44%] max-w-72 -translate-y-1/2 flex-col justify-between rounded-xl border p-2 text-left shadow-lg backdrop-blur-sm transition hover:-translate-y-[53%] hover:shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
-                isOwn
-                  ? 'border-accent bg-surface/95 ring-2 ring-accent/30'
-                  : 'border-border bg-surface/95 hover:border-accent'
-              }`}
-              style={{ left, top }}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-black ${isOwn ? 'border-accent/50 bg-accent/15 text-accent' : 'border-border bg-surfaceAlt text-textPrimary'}`}>
-                  {monogram}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-xs font-bold">{firm.name}</span>
-              </span>
-              <span className="flex items-center justify-between gap-1 text-[10px]">
-                <span className="truncate font-semibold text-accent">{formatUzs(effectivePrice, lang)}</span>
-                {isOwn && <span className="shrink-0 rounded bg-accent/15 px-1 text-[9px] font-bold text-accent">{t.game_map_own_firm}</span>}
-                {stock === 0 && <span className="shrink-0 rounded bg-danger/10 px-1 text-[9px] font-bold text-danger">{t.game_map_shortage}</span>}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-border/60">
-                  <span className={`block h-full ${stockColor}`} style={{ width: `${stockPct}%` }} />
-                </span>
-                <span className="shrink-0 text-[9px] text-textSecondary">{stock}</span>
-              </span>
-            </button>
-          );
-        })}
+      {/* Zoom / Pan Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surfaceAlt px-3 py-2">
+        <span className="text-[11px] text-textSecondary">{t.game_map_pan_hint}</span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            disabled={zoom <= 0.75}
+            aria-label={t.game_map_zoom_out}
+            className="touch-target px-3 rounded-lg border border-border bg-surface text-sm font-bold disabled:opacity-40 hover:border-accent"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomReset}
+            className="touch-target px-3 rounded-lg border border-border bg-surface text-xs font-semibold hover:border-accent"
+          >
+            {Math.round(zoom * 100)}% · {t.game_map_zoom_reset}
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            disabled={zoom >= 2}
+            aria-label={t.game_map_zoom_in}
+            className="touch-target px-3 rounded-lg border border-border bg-surface text-sm font-bold disabled:opacity-40 hover:border-accent"
+          >
+            +
+          </button>
+        </div>
       </div>
 
+      {/* Isometric Viewport (scrollable & draggable from 360px+) */}
+      <div
+        ref={scrollRef}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        className="w-full max-w-full overflow-auto rounded-2xl border border-border bg-surfaceAlt select-none cursor-grab active:cursor-grabbing"
+        style={{ maxHeight: '460px' }}
+      >
+        <div
+          className="relative mx-auto"
+          style={{
+            width: `${canvasPxWidth}px`,
+            height: `${canvasPxHeight}px`,
+            minWidth: `${canvasPxWidth}px`
+          }}
+        >
+          <svg
+            viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+            className="absolute inset-0 h-full w-full block"
+            aria-label={t[`city_${gameState.settings.cityId}`]}
+          >
+            <defs>
+              <linearGradient id="iso-ground-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="var(--color-surface)" stopOpacity="0.95" />
+                <stop offset="100%" stopColor="var(--color-surface-alt)" stopOpacity="0.95" />
+              </linearGradient>
+            </defs>
+
+            <polygon
+              points={isoTile(0, 0, 10, 10, 0)}
+              fill="url(#iso-ground-grad)"
+              stroke="var(--color-border)"
+              strokeWidth={1.6}
+            />
+            <polygon
+              points={pts([
+                isoPt(0, 10, 0),
+                isoPt(10, 10, 0),
+                isoPt(10, 10, -14),
+                isoPt(0, 10, -14)
+              ])}
+              fill="var(--color-border)"
+              fillOpacity={0.45}
+            />
+            <polygon
+              points={pts([
+                isoPt(10, 10, 0),
+                isoPt(10, 0, 0),
+                isoPt(10, 0, -14),
+                isoPt(10, 10, -14)
+              ])}
+              fill="var(--color-border)"
+              fillOpacity={0.68}
+            />
+
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => {
+              const a1 = isoPt(step, 0);
+              const a2 = isoPt(step, 10);
+              const b1 = isoPt(0, step);
+              const b2 = isoPt(10, step);
+              return (
+                <g key={step} opacity={0.35}>
+                  <line x1={a1.x} y1={a1.y} x2={a2.x} y2={a2.y} stroke="var(--color-border)" strokeWidth={0.9} />
+                  <line x1={b1.x} y1={b1.y} x2={b2.x} y2={b2.y} stroke="var(--color-border)" strokeWidth={0.9} />
+                </g>
+              );
+            })}
+
+            <polygon points={isoTile(4.5, 0, 1.0, 10, 0)} fill="var(--color-border)" fillOpacity={0.42} />
+            <polygon points={isoTile(0, 4.5, 10, 1.0, 0)} fill="var(--color-border)" fillOpacity={0.42} />
+
+            <IsometricCityLandmark cityId={gameState.settings.cityId} />
+
+            {[...offers]
+              .map((offer, idx) => ({ offer, lot: FIRM_LOTS[idx % FIRM_LOTS.length] }))
+              .sort((a, b) => a.lot.gx + a.lot.gy - (b.lot.gx + b.lot.gy))
+              .map(({ offer, lot }) => {
+                const isBankrupt = offer.firm.status === 'bankrupt';
+                const isSelected = selectedMapFirmId === offer.firm.id;
+                const stockRatio = offer.firm.capacity > 0
+                  ? Math.min(1, offer.stock / offer.firm.capacity)
+                  : 0;
+                const height = isBankrupt ? 14 : Math.round(22 + stockRatio * 18);
+
+                const topColor = isBankrupt
+                  ? 'var(--color-border)'
+                  : offer.isOwn
+                    ? 'var(--color-accent)'
+                    : 'var(--color-warning)';
+                const leftColor = isBankrupt
+                  ? 'var(--color-surface-alt)'
+                  : offer.isOwn
+                    ? '#0f766e'
+                    : '#d97706';
+                const rightColor = isBankrupt
+                  ? 'var(--color-surface)'
+                  : offer.isOwn
+                    ? '#115e59'
+                    : '#b45309';
+
+                return (
+                  <g
+                    key={offer.firm.id}
+                    onClick={() => {
+                      if (!dragRef.current.moved) {
+                        setSelectedMapFirmId(offer.firm.id);
+                      }
+                    }}
+                    className="cursor-pointer"
+                  >
+                    <polygon
+                      points={isoTile(lot.gx - 0.12, lot.gy - 0.12, 1.19, 1.19, 0)}
+                      fill={
+                        isSelected
+                          ? 'var(--color-accent)'
+                          : offer.isOwn
+                            ? 'var(--color-accent)'
+                            : 'var(--color-surface-alt)'
+                      }
+                      fillOpacity={isSelected ? 0.35 : offer.isOwn ? 0.2 : 0.4}
+                      stroke={isSelected || offer.isOwn ? 'var(--color-accent)' : 'var(--color-border)'}
+                      strokeWidth={isSelected || offer.isOwn ? 2 : 1}
+                    />
+                    <IsoBox
+                      gx={lot.gx}
+                      gy={lot.gy}
+                      w={0.95}
+                      d={0.95}
+                      h={height}
+                      topFill={topColor}
+                      leftFill={leftColor}
+                      rightFill={rightColor}
+                      opacity={isBankrupt ? 0.45 : 1}
+                    />
+                    {!isBankrupt && (
+                      <IsoBox
+                        gx={lot.gx + 0.12}
+                        gy={lot.gy + 0.12}
+                        w={0.7}
+                        d={0.7}
+                        h={5}
+                        gz={height}
+                        topFill="var(--color-surface)"
+                        leftFill="var(--color-surface-alt)"
+                        rightFill="var(--color-border)"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+          </svg>
+
+          {offers.map((offer, idx) => {
+            const lot = FIRM_LOTS[idx % FIRM_LOTS.length];
+            const anchor = isoPt(lot.gx + 0.48, lot.gy + 0.48, 0);
+            const leftPct = (anchor.x / SVG_W) * 100;
+            const topPct = (anchor.y / SVG_H) * 100;
+            const isBankrupt = offer.firm.status === 'bankrupt';
+            const isShortage =
+              !isBankrupt && (offer.stock === 0 || (offer.unmetDemand ?? 0) > 0);
+            const hasSpoilage = !isBankrupt && (offer.spoiledUnits ?? 0) > 0;
+            const isSelected = selectedMapFirmId === offer.firm.id;
+            const stockPct =
+              offer.firm.capacity > 0
+                ? Math.min(100, Math.round((offer.stock / offer.firm.capacity) * 100))
+                : 0;
+            const stockBarColor =
+              isBankrupt || offer.stock === 0
+                ? 'bg-danger'
+                : stockPct <= 25
+                  ? 'bg-warning'
+                  : 'bg-success';
+
+            return (
+              <button
+                key={offer.firm.id}
+                type="button"
+                onClick={() => {
+                  if (!dragRef.current.moved) {
+                    setSelectedMapFirmId(offer.firm.id);
+                  }
+                }}
+                aria-label={`${offer.firm.name}, ${isBankrupt ? t.game_map_bankrupt : formatUzs(offer.effectivePrice, lang)}`}
+                style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                className={`absolute -translate-x-1/2 -translate-y-1/4 min-h-[44px] w-[124px] rounded-xl border px-2 py-1 text-left shadow-md backdrop-blur-sm transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+                  isSelected
+                    ? 'z-20 border-accent bg-surface ring-2 ring-accent/40'
+                    : offer.isOwn
+                      ? 'z-10 border-accent bg-surface/95'
+                      : isBankrupt
+                        ? 'z-10 border-danger/50 bg-surface/85 opacity-80'
+                        : 'z-10 border-border bg-surface/95 hover:border-accent'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-[10px] font-bold">{offer.firm.name}</span>
+                  {offer.isOwn && (
+                    <span className="shrink-0 rounded bg-accent/15 px-1 text-[8px] font-bold text-accent">
+                      {t.common_you_tag}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-0.5 flex items-center justify-between gap-1 text-[9px]">
+                  {isBankrupt ? (
+                    <span className="font-bold text-danger">{t.game_map_bankrupt}</span>
+                  ) : (
+                    <span className="font-semibold text-accent">
+                      {formatUzsCompact(offer.effectivePrice, lang)}
+                    </span>
+                  )}
+                  <span className="text-textSecondary">{offer.stock}</span>
+                </div>
+
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+                  <div className={`h-full ${stockBarColor}`} style={{ width: `${isBankrupt ? 0 : stockPct}%` }} />
+                </div>
+
+                {(isShortage || hasSpoilage) && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {isShortage && (
+                      <span className="rounded bg-danger/15 px-1 text-[8px] font-bold text-danger">
+                        {t.game_map_shortage}
+                      </span>
+                    )}
+                    {hasSpoilage && (
+                      <span className="rounded bg-warning/15 px-1 text-[8px] font-bold text-warning">
+                        {t.game_map_spoilage}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Selected Building Quick Action Card (Buy / Chat / Deal / Card) */}
+      {selectedOffer && (
+        <div className="rounded-xl border border-accent bg-surfaceAlt p-3 space-y-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <strong className="text-sm">{selectedOffer.firm.name}</strong>
+                {selectedOffer.isOwn && (
+                  <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                    {t.game_map_own_firm}
+                  </span>
+                )}
+                {selectedOffer.firm.status === 'bankrupt' && (
+                  <span className="rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                    {t.game_map_bankrupt}
+                  </span>
+                )}
+                {selectedOffer.firm.status === 'active' &&
+                  (selectedOffer.stock === 0 || (selectedOffer.unmetDemand ?? 0) > 0) && (
+                    <span className="rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                      {t.game_map_shortage}
+                    </span>
+                  )}
+                {selectedOffer.firm.status === 'active' &&
+                  (selectedOffer.spoiledUnits ?? 0) > 0 && (
+                    <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning">
+                      {t.game_map_spoilage}: {selectedOffer.spoiledUnits} {t.common_units}
+                    </span>
+                  )}
+              </div>
+              <div className="text-xs text-textSecondary mt-0.5">
+                {selectedOffer.owner?.name ?? '—'} ·{' '}
+                {selectedOffer.firm.status === 'active'
+                  ? `${formatUzs(selectedOffer.effectivePrice, lang)} · ${t.game_stock_left}: ${selectedOffer.stock} / ${selectedOffer.firm.capacity}`
+                  : t.drawer_status_bankrupt}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedMapFirmId(null)}
+              className="touch-target px-2.5 rounded-lg border border-border bg-surface text-xs"
+            >
+              {t.common_close}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {!selectedOffer.isOwn && (
+              <>
+                <button
+                  type="button"
+                  disabled={
+                    gameState.phase !== 'consumer' ||
+                    selectedOffer.firm.status !== 'active' ||
+                    selectedOffer.stock <= 0
+                  }
+                  onClick={() => onSelectFirm(selectedOffer.firm.id, 'buy')}
+                  className="touch-target px-3 rounded-xl bg-accent text-accentText text-xs font-semibold disabled:opacity-40"
+                >
+                  {t.game_buy_btn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectFirm(selectedOffer.firm.id, 'chat')}
+                  className="touch-target px-3 rounded-xl border border-border bg-surface text-xs font-semibold hover:border-accent"
+                >
+                  {t.drawer_act_chat}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedOffer.firm.status !== 'active'}
+                  onClick={() => onSelectFirm(selectedOffer.firm.id, 'musharaka')}
+                  className="touch-target px-3 rounded-xl border border-border bg-surface text-xs font-semibold hover:border-accent disabled:opacity-40"
+                >
+                  {t.game_map_deal_btn}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectFirm(selectedOffer.firm.id, 'buy')}
+              className={`touch-target px-3 rounded-xl border border-accent text-accent text-xs font-semibold hover:bg-surface ${
+                selectedOffer.isOwn ? 'col-span-2 sm:col-span-4' : ''
+              }`}
+            >
+              {t.game_map_open_card}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Recent City Events */}
       <section className="rounded-xl border border-border bg-surfaceAlt p-3" aria-label={t.game_map_event_feed}>
         <h3 className="mb-2 text-xs font-bold">{t.game_map_event_feed}</h3>
         {sortedEvents.length === 0 ? (

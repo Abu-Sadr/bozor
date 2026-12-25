@@ -37,13 +37,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!roomCode) return;
     const transport = getActiveTransport(onlineMode);
-    return transport.subscribe(
+    const unsubscribe = transport.subscribe(
       roomCode,
       handleTransportSync,
       handleHostMessage,
       handleTransportError
     );
+    return () => {
+      unsubscribe();
+    };
   }, [roomCode, onlineMode, handleTransportSync, handleHostMessage, handleTransportError]);
+
+  const roomKey = roomCode ?? 'no-room';
 
   return (
     <>
@@ -61,10 +66,10 @@ export const App: React.FC = () => {
         )}
         {route === 'sandbox' && <SandboxPage />}
         {route === 'lobby' && <LobbyPage />}
-        {route === 'game' && <GameRoomPage />}
+        {route === 'game' && <GameRoomPage key={roomKey} />}
         {route === 'bank' && <IslamicBankPage />}
         {route === 'zakat' && <ZakatPage />}
-        {route === 'teacher' && <TeacherPage />}
+        {route === 'teacher' && <TeacherPage key={roomKey} />}
         {route === 'halal' && <HalalPrinciplesPage />}
         {route === 'mayor' && <MayorPage />}
         {route === 'settings' && <SettingsPage />}

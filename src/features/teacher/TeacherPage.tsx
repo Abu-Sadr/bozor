@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { IconChartBar } from '../../components/Icons';
+import React, { useEffect, useState } from 'react';
+import { IconChartBar, IconShieldCheck } from '../../components/Icons';
 import { exportRoomReportsToCsv } from '../../engine/accounting';
 import { formatUzsCompact } from '../../engine/format';
 import type { MarketEvent } from '../../engine/types';
@@ -10,14 +10,53 @@ import { playSfx } from '../../utils/sfx';
 export const TeacherPage: React.FC = () => {
   const { t, lang } = useTranslation();
   const gameState = useAppStore((s) => s.gameState);
+  const localPlayerId = useAppStore((s) => s.localPlayerId);
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
+  const setRoute = useAppStore((s) => s.setRoute);
   const toggleTeacherPause = useAppStore((s) => s.toggleTeacherPause);
   const injectTeacherShock = useAppStore((s) => s.injectTeacherShock);
 
   const [shockKind, setShockKind] = useState<'raw_cost_surge' | 'demand_boom' | 'demand_slump'>('raw_cost_surge');
 
+  useEffect(() => {
+    if (!gameState) {
+      setShockKind('raw_cost_surge');
+    }
+  }, [gameState]);
+
+  if (!gameState) {
+    return (
+      <div className="max-w-lg mx-auto bg-surface border border-border rounded-2xl p-6 text-center space-y-4">
+        <div className="font-bold text-base flex items-center justify-center gap-2">
+          <IconChartBar className="w-5 h-5 text-accent" />
+          <span>{t.teach_no_room_title}</span>
+        </div>
+        <p className="text-xs sm:text-sm text-textSecondary">{t.teach_no_room_desc}</p>
+        <button
+          type="button"
+          onClick={() => {
+            playSfx('click', sfxEnabled);
+            setRoute('lobby');
+          }}
+          className="touch-target px-5 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText text-sm font-semibold"
+        >
+          {t.game_go_lobby}
+        </button>
+      </div>
+    );
+  }
+
+  const me = gameState.players.find((p) => p.id === localPlayerId);
+  const isHost = Boolean(me?.isHost);
+
+  const handleTogglePause = () => {
+    if (!gameState || !isHost) return;
+    playSfx('click', sfxEnabled);
+    toggleTeacherPause();
+  };
+
   const handleDownloadCsv = () => {
-    if (!gameState) return;
+    if (!gameState || !isHost || gameState.reports.length === 0) return;
     playSfx('confirm', sfxEnabled);
     const csv = exportRoomReportsToCsv(gameState);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -32,7 +71,7 @@ export const TeacherPage: React.FC = () => {
   };
 
   const handleInjectShock = () => {
-    if (!gameState) return;
+    if (!gameState || !isHost) return;
     playSfx('alert', sfxEnabled);
     const nextRound = gameState.currentRound + 1;
     const map: Record<typeof shockKind, MarketEvent> = {
@@ -67,10 +106,29 @@ export const TeacherPage: React.FC = () => {
     injectTeacherShock(map[shockKind]);
   };
 
-  if (!gameState) {
+  const handleClearShock = () => {
+    if (!gameState || !isHost) return;
+    injectTeacherShock(null);
+  };
+
+  if (!isHost) {
     return (
-      <div className="bg-surface border border-border rounded-2xl p-6 text-center text-sm text-textSecondary">
-        {t.game_no_room}
+      <div className="max-w-lg mx-auto bg-surface border border-warning rounded-2xl p-6 text-center space-y-4">
+        <div className="font-bold text-base text-warning flex items-center justify-center gap-2">
+          <IconShieldCheck className="w-5 h-5" />
+          <span>{t.teach_title}</span>
+        </div>
+        <p className="text-xs sm:text-sm text-textSecondary">{t.teach_host_only}</p>
+        <button
+          type="button"
+          onClick={() => {
+            playSfx('click', sfxEnabled);
+            setRoute('game');
+          }}
+          className="touch-target px-5 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText text-sm font-semibold"
+        >
+          {t.lobby_return_to_game}
+        </button>
       </div>
     );
   }
@@ -88,11 +146,9 @@ export const TeacherPage: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => {
-              playSfx('click', sfxEnabled);
-              toggleTeacherPause();
-            }}
-            className={`touch-target px-4 py-2 rounded-xl border text-xs font-bold ${
+            disabled={!isHost}
+            onClick={handleTogglePause}
+            className={`touch-target px-4 py-2 rounded-xl border text-xs font-bold disabled:opacity-40 ${
               gameState.isPaused
                 ? 'border-warning bg-surfaceAlt text-warning'
                 : 'border-border bg-surfaceAlt hover:border-accent'
@@ -102,7 +158,7 @@ export const TeacherPage: React.FC = () => {
           </button>
           <button
             type="button"
-            disabled={gameState.reports.length === 0}
+            disabled={!isHost || gameState.reports.length === 0}
             onClick={handleDownloadCsv}
             className="touch-target px-4 py-2 rounded-xl bg-accent text-accentText text-xs font-bold disabled:opacity-40"
           >
@@ -116,9 +172,10 @@ export const TeacherPage: React.FC = () => {
         <h2 className="font-bold text-sm">{t.teach_shock_title}</h2>
         <div className="flex flex-col sm:flex-row gap-2">
           <select
+            disabled={!isHost}
             value={shockKind}
             onChange={(e) => setShockKind(e.target.value as typeof shockKind)}
-            className="flex-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm"
+            className="flex-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm disabled:opacity-40"
           >
             <option value="raw_cost_surge">Raw Cost +40%</option>
             <option value="demand_boom">Demand Boom +40%</option>
@@ -126,16 +183,18 @@ export const TeacherPage: React.FC = () => {
           </select>
           <button
             type="button"
+            disabled={!isHost}
             onClick={handleInjectShock}
-            className="touch-target px-4 rounded-xl bg-accent text-accentText text-xs font-bold"
+            className="touch-target px-4 rounded-xl bg-accent text-accentText text-xs font-bold disabled:opacity-40"
           >
             {t.teach_shock_apply}
           </button>
           {gameState.pendingTeacherEvent && (
             <button
               type="button"
-              onClick={() => injectTeacherShock(null)}
-              className="touch-target px-4 rounded-xl border border-border bg-surfaceAlt text-xs font-semibold"
+              disabled={!isHost}
+              onClick={handleClearShock}
+              className="touch-target px-4 rounded-xl border border-border bg-surfaceAlt text-xs font-semibold disabled:opacity-40"
             >
               {t.teach_shock_clear}
             </button>
