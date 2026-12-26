@@ -374,8 +374,8 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
         </g>
         <IsoBox gx={8.7} gy={8.7} w={0.9} d={0.9} h={18} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
         <IsoDome cx={9.15} cy={9.15} gz={18} rx={16} ry={8} height={16} fill="#b45309" />
-        <IsoGardenTree gx={4.05} gy={5.9} scale={0.85} />
-        <IsoGardenTree gx={5.95} gy={5.9} scale={0.85} />
+        <IsoGardenTree gx={0.9} gy={8.7} scale={0.85} />
+        <IsoGardenTree gx={9.1} gy={2.1} scale={0.85} />
       </g>
     );
   }
@@ -387,15 +387,10 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
         <IsoBox gx={4.35} gy={4.5} w={1.3} d={1.1} h={20} topFill="#34d399" leftFill="#059669" rightFill="#047857" />
         <IsoDome cx={5.0} cy={5.05} gz={20} rx={24} ry={11} height={22} fill="#0d9488" />
       </g>
-      <polygon points={isoTile(0.2, 5.8, 1.8, 0.55, 0)} fill="#0ea5e9" fillOpacity={0.5} stroke="var(--color-border)" strokeOpacity={0.6} strokeWidth={1} />
-      <polygon points={isoTile(0.3, 0.3, 1.1, 1.1, 0)} fill="var(--color-success)" fillOpacity={0.2} stroke="var(--color-success)" strokeWidth={1} />
-      <polygon points={isoTile(8.6, 8.6, 1.1, 1.1, 0)} fill="var(--color-success)" fillOpacity={0.2} stroke="var(--color-success)" strokeWidth={1} />
       <IsoGardenTree gx={0.65} gy={0.65} scale={1.15} />
       <IsoGardenTree gx={1.1} gy={1.05} scale={0.95} />
       <IsoGardenTree gx={9.0} gy={8.9} scale={1.15} />
       <IsoGardenTree gx={9.3} gy={9.4} scale={0.95} />
-      <IsoGardenTree gx={4.1} gy={5.7} scale={0.85} />
-      <IsoGardenTree gx={6.2} gy={4.0} scale={0.85} />
     </g>
   );
 };
