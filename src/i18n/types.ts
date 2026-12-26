@@ -375,6 +375,13 @@ export interface TranslationDict {
   game_map_seasonal_wave: string;
   game_map_own_firm: string;
   game_map_price_change: string;
+  game_map_bot_decision_change: string;
+  game_map_field_quantity: string;
+  game_map_field_advertising: string;
+  game_map_field_quality: string;
+  game_map_field_declared_quality: string;
+  game_map_field_forecast_units: string;
+  game_map_field_forecast_profit: string;
   game_map_shortage: string;
   game_map_spoilage: string;
   game_map_bankrupt: string;

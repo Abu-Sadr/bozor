@@ -38,6 +38,25 @@ export function createDefaultPolicy(preset: RulerPreset = 'neoclassic'): HokimPo
 
 const PERSONALITY_LIST: BotPersonality[] = ['discounter', 'premium', 'cautious'];
 
+type BotDecisionField = Exclude<keyof FirmDecision, 'firmId'>;
+
+function getBotDecisionChanges(
+  previous: FirmDecision,
+  next: FirmDecision
+): Array<{ field: BotDecisionField; from: number | undefined; to: number | undefined }> {
+  const fields = new Set([...Object.keys(previous), ...Object.keys(next)]);
+  return [...fields]
+    .filter((field) =>
+      field !== 'firmId' &&
+      previous[field as keyof FirmDecision] !== next[field as keyof FirmDecision]
+    )
+    .map((field) => ({
+      field: field as BotDecisionField,
+      from: previous[field as BotDecisionField],
+      to: next[field as BotDecisionField]
+    }));
+}
+
 export function assignBotPersonality(index: number): BotPersonality {
   return PERSONALITY_LIST[index % PERSONALITY_LIST.length];
 }
@@ -355,6 +374,7 @@ export function updateBotLiveDecisions(
     : {};
   let decisionsChanged = false;
   let timestampsChanged = false;
+  const decisionEvents: GameState['eventLog'] = [];
   const intervalByDifficulty = { easy: 60_000, normal: 35_000, smart: 20_000 } as const;
   for (const firm of state.firms) {
     if (!firm.isBot || firm.status !== 'active') continue;
@@ -366,35 +386,6 @@ export function updateBotLiveDecisions(
       .filter((purchase) => purchase.targetFirmId === firm.id)
       .reduce((sum, purchase) => sum + purchase.quantity, 0);
     const currentDecision = decisions[firm.id] ?? firm.lastDecision;
-    const availableStock = firm.inventory + Math.min(firm.capacity, Math.max(0, currentDecision.quantity));
-    const marketInputs = state.firms
-      .filter((candidate) => candidate.status === 'active')
-      .map((candidate) => {
-        const decision = decisions[candidate.id] ?? candidate.lastDecision;
-        return {
-          firmId: candidate.id,
-          price: decision.price,
-          effectivePrice: getEffectivePrice(decision.price, state.policy),
-          advertising: decision.advertising,
-          adStockPrev: candidate.adStock,
-          quality: decision.quality || candidate.quality || 1,
-          availableStock: candidate.inventory + Math.min(candidate.capacity, Math.max(0, decision.quantity)),
-          fixedCost: candidate.fixedCost ?? city.fixedCost,
-          avc: city.avc
-        };
-      });
-    const projectedDemand = computeMarketDemand(
-      city,
-      marketInputs,
-      state.policy,
-      state.currentRound,
-      state.firms.length,
-      { demandMultiplier }
-    )[firm.id] ?? 0;
-    const remainingStock = Math.max(0, availableStock - unitsAlreadyBought);
-    const shortage = projectedDemand > remainingStock;
-    const excessStock = remainingStock - projectedDemand > Math.max(100, remainingStock * 0.15);
-    if (!shortage && !excessStock) continue;
 
     const nextDecision = optimizeBotLiveDecision(
       firm,
@@ -407,14 +398,19 @@ export function updateBotLiveDecisions(
       demandMultiplier,
       unitsAlreadyBought
     );
-    if (
-      !Object.prototype.hasOwnProperty.call(decisions, firm.id) ||
-      nextDecision.price !== currentDecision.price ||
-      nextDecision.quantity !== currentDecision.quantity ||
-      nextDecision.advertising !== currentDecision.advertising ||
-      nextDecision.quality !== currentDecision.quality
-    ) {
+    const changes = getBotDecisionChanges(currentDecision, nextDecision);
+    if (changes.length > 0 || !Object.prototype.hasOwnProperty.call(decisions, firm.id)) {
       decisionsChanged = true;
+      if (changes.length > 0) {
+        decisionEvents.push({
+          schemaVersion: 1,
+          roomId: state.settings.roomCode,
+          round: state.currentRound,
+          type: 'BOT_DECISION_UPDATED',
+          timestamp: now,
+          payload: { firmId: firm.id, firmName: firm.name, changes }
+        });
+      }
     }
     decisions[firm.id] = nextDecision;
     updatedAt[firm.id] = now;
@@ -425,6 +421,9 @@ export function updateBotLiveDecisions(
   return {
     ...state,
     pendingDecisions: decisionsChanged ? decisions : state.pendingDecisions,
+    eventLog: decisionEvents.length > 0
+      ? [...state.eventLog, ...decisionEvents].slice(-200)
+      : state.eventLog,
     botDecisionUpdatedAt: updatedAt,
     botDecisionUpdatedRound: state.currentRound
   };

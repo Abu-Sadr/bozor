@@ -479,7 +479,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
 
   const selectedOffer = offers.find((o) => o.firm.id === selectedMapFirmId) ?? null;
 
-  const eventItems: Array<{ id: string; round: number; label: string; detail: string; tone: string }> = [];
+  const eventItems: Array<{ id: string; round: number; label: string; detail: string; tone: string; timestamp?: number }> = [];
 
   if (latestReport) {
     for (const firmReport of latestReport.firmReports) {
@@ -587,7 +587,54 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
     }
   }
 
-  const sortedEvents = eventItems.sort((a, b) => b.round - a.round).slice(0, 8);
+  const botDecisionFieldLabels: Record<string, string> = {
+    price: t.game_map_price_change,
+    quantity: t.game_map_field_quantity,
+    advertising: t.game_map_field_advertising,
+    quality: t.game_map_field_quality,
+    declaredQuality: t.game_map_field_declared_quality,
+    forecastUnits: t.game_map_field_forecast_units,
+    forecastProfit: t.game_map_field_forecast_profit
+  };
+  for (const entry of (gameState.eventLog ?? []).slice(-40)) {
+    if (entry.type !== 'BOT_DECISION_UPDATED' || entry.round !== gameState.currentRound) continue;
+    const payload = entry.payload as {
+      firmId?: unknown;
+      firmName?: unknown;
+      changes?: Array<{ field?: unknown; from?: unknown; to?: unknown }>;
+    };
+    if (!payload || !Array.isArray(payload.changes)) continue;
+    const firmName = typeof payload.firmName === 'string'
+      ? payload.firmName
+      : gameState.firms.find((firm) => firm.id === payload.firmId)?.name ?? t.game_map_bot_decision_change;
+    const details = payload.changes.flatMap((change) => {
+      if (typeof change.field !== 'string' || typeof change.to !== 'number') return [];
+      const label = botDecisionFieldLabels[change.field];
+      if (!label) return [];
+      const formatValue = (value: number): string => {
+        if (change.field === 'quality' || change.field === 'declaredQuality') return value.toFixed(1);
+        if (change.field === 'quantity' || change.field === 'forecastUnits') {
+          return `${new Intl.NumberFormat(lang === 'uz' ? 'uz-UZ' : 'ru-RU').format(value)} ${t.common_units}`;
+        }
+        return formatUzs(value, lang);
+      };
+      const from = typeof change.from === 'number' ? `${formatValue(change.from)} → ` : '';
+      return [`${label}: ${from}${formatValue(change.to)}`];
+    });
+    if (details.length === 0) continue;
+    eventItems.push({
+      id: `bot-decision-${entry.round}-${entry.timestamp}-${String(payload.firmId ?? firmName)}`,
+      round: entry.round,
+      timestamp: entry.timestamp,
+      label: t.game_map_bot_decision_change,
+      detail: `${firmName}: ${details.join(' · ')}`,
+      tone: 'text-accent'
+    });
+  }
+
+  const sortedEvents = eventItems
+    .sort((a, b) => b.round - a.round || (b.timestamp ?? 0) - (a.timestamp ?? 0))
+    .slice(0, 8);
 
   const canvasPxWidth = Math.round(680 * zoom);
   const canvasPxHeight = Math.round((canvasPxWidth * SVG_H) / SVG_W);
