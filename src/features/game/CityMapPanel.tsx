@@ -144,22 +144,20 @@ const IsoDome: React.FC<IsoDomeProps> = ({
   spireHeight = 14
 }) => {
   const center = isoPt(cx, cy, gz);
+  const domePath = `M ${center.x - rx} ${center.y} C ${center.x - rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y}`;
   return (
     <g filter="url(#city-building-shadow)">
-      <ellipse
-        cx={center.x}
-        cy={center.y}
-        rx={rx}
-        ry={ry}
+      <path
+        d={`${domePath} Z`}
         fill={fill}
-        stroke="var(--color-border)"
-        strokeWidth={1.1}
+        stroke="none"
       />
       <path
-        d={`M ${center.x - rx} ${center.y} C ${center.x - rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y} Z`}
-        fill={fill}
+        d={domePath}
+        fill="none"
         stroke="var(--color-border)"
         strokeWidth={1.1}
+        strokeLinecap="round"
       />
       <path
         d={`M ${center.x} ${center.y - height * 0.86} C ${center.x - rx * 0.38} ${center.y - height * 0.45}, ${center.x - rx * 0.38} ${center.y - 2}, ${center.x - rx * 0.25} ${center.y + ry * 0.45}`}
@@ -192,7 +190,6 @@ const IsoDome: React.FC<IsoDomeProps> = ({
   );
 };
 
-// Pure geometric greenery (zero taswir / living creatures)
 const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: number }> = ({
   gx,
   gy,
@@ -202,68 +199,143 @@ const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: num
   const base = isoPt(gx, gy, gz);
   return (
     <g className="city-tree" style={{ animationDelay: `${((gx * 0.31 + gy * 0.17) % 2).toFixed(2)}s`, animationDuration: `${(3.5 + ((gx + gy) % 3) * 0.7).toFixed(1)}s` }}>
-      <line
-        x1={base.x}
-        y1={base.y}
-        x2={base.x}
-        y2={base.y - 10 * scale}
-        stroke="var(--color-warning)"
-        strokeWidth={2.2 * scale}
-      />
-      <polygon
-        points={`${base.x},${base.y - 24 * scale} ${base.x + 11 * scale},${base.y - 13 * scale} ${base.x},${base.y - 6 * scale} ${base.x - 11 * scale},${base.y - 13 * scale}`}
-        fill="var(--color-success)"
-        fillOpacity={0.78}
-        stroke="var(--color-border)"
-        strokeWidth={0.9}
-      />
+      <ellipse cx={base.x + 3 * scale} cy={base.y + 1 * scale} rx={12 * scale} ry={5 * scale} fill="#0f172a" fillOpacity={0.16} />
+      <path d={`M ${base.x - 2 * scale} ${base.y} L ${base.x - 1.5 * scale} ${base.y - 15 * scale} L ${base.x + 2 * scale} ${base.y - 15 * scale} L ${base.x + 2.5 * scale} ${base.y} Z`} fill="#81512f" stroke="#5f3b25" strokeWidth={0.8 * scale} />
+      <path d={`M ${base.x} ${base.y - 11 * scale} L ${base.x - 8 * scale} ${base.y - 19 * scale} M ${base.x + 1 * scale} ${base.y - 12 * scale} L ${base.x + 8 * scale} ${base.y - 20 * scale}`} fill="none" stroke="#81512f" strokeWidth={1.5 * scale} strokeLinecap="round" />
+      <ellipse cx={base.x} cy={base.y - 25 * scale} rx={12 * scale} ry={13 * scale} fill="#166534" />
+      <circle cx={base.x - 7 * scale} cy={base.y - 24 * scale} r={7.5 * scale} fill="#15803d" stroke="#166534" strokeWidth={0.8 * scale} />
+      <circle cx={base.x + 7 * scale} cy={base.y - 24 * scale} r={7.5 * scale} fill="#16a34a" stroke="#166534" strokeWidth={0.8 * scale} />
+      <circle cx={base.x - 2 * scale} cy={base.y - 31 * scale} r={7.5 * scale} fill="#22c55e" stroke="#166534" strokeWidth={0.8 * scale} />
+      <ellipse cx={base.x - 4 * scale} cy={base.y - 32 * scale} rx={3.5 * scale} ry={2 * scale} fill="#86efac" fillOpacity={0.48} />
+    </g>
+  );
+};
+
+const IsoBench: React.FC<{ gx: number; gy: number }> = ({ gx, gy }) => {
+  const p = isoPt(gx, gy, 0);
+  return (
+    <g transform={`translate(${p.x} ${p.y})`} aria-hidden="true">
+      <ellipse cx="2" cy="2" rx="19" ry="6" fill="#0f172a" fillOpacity="0.14" />
+      <path d="M -13 -2 V 6 M 13 -2 V 6" stroke="#334155" strokeWidth="2.5" strokeLinecap="round" />
+      <path d="M -17 -10 L 15 -10 L 18 -7 L -14 -7 Z M -16 -6 L 16 -6 L 18 -3 L -14 -3 Z" fill="#a16232" stroke="#713f12" strokeWidth="0.8" />
+      <path d="M -15 -11 V -20 M 15 -11 V -20 M -15 -19 L 15 -19 M -15 -15 L 15 -15" fill="none" stroke="#713f12" strokeWidth="2.3" strokeLinecap="round" />
+      <path d="M -14 -21 L 14 -21" stroke="#c0844a" strokeWidth="2.4" strokeLinecap="round" />
     </g>
   );
 };
 
 const CityRoadDetails: React.FC = () => (
   <g aria-hidden="true">
-    {[0, 1, 2, 3, 4].map((i) => {
-      const a = isoPt(4.56, 3.55 + i * 0.13, 1);
-      const b = isoPt(5.44, 3.55 + i * 0.13, 1);
+    {[0, 1, 2, 3, 4, 5].map((i) => {
+      const gy = 3.95 + i * 0.105;
+      const a = isoPt(4.58, gy, 1);
+      const b = isoPt(5.42, gy, 1);
       return <line key={`cross-a-${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="city-crosswalk" />;
     })}
-    {[0, 1, 2, 3, 4].map((i) => {
-      const a = isoPt(3.55 + i * 0.13, 4.56, 1);
-      const b = isoPt(3.55 + i * 0.13, 5.44, 1);
+    {[0, 1, 2, 3, 4, 5].map((i) => {
+      const gx = 3.95 + i * 0.105;
+      const a = isoPt(gx, 4.58, 1);
+      const b = isoPt(gx, 5.42, 1);
       return <line key={`cross-b-${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="city-crosswalk" />;
     })}
-    {[0, 1].map((index) => {
-      const p = isoPt(index ? 5.58 : 4.42, index ? 4.42 : 5.58, 8);
-      return <g key={`signal-${index}`} className={`city-signal city-signal-${index}`} transform={`translate(${p.x} ${p.y})`}>
-        <rect x="-4" y="-15" width="8" height="20" rx="2" fill="#263238" />
-        <circle className="signal-red" cx="0" cy="-10" r="2" />
-        <circle className="signal-yellow" cx="0" cy="-3" r="2" />
-        <circle className="signal-green" cx="0" cy="3" r="2" />
-      </g>;
-    })}
-    {[0, 1, 2].map((i) => {
-      const a = isoPt(2.5 + i * 0.5, 6.1, 1);
-      const b = isoPt(2.9 + i * 0.5, 6.1, 1);
-      return <g key={`bench-${i}`} stroke="var(--color-warning)" strokeWidth="2.2" strokeLinecap="round"><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} /><line x1={a.x + 2} y1={a.y} x2={a.x + 2} y2={a.y + 4} /><line x1={b.x - 2} y1={b.y} x2={b.x - 2} y2={b.y + 4} /></g>;
-    })}
+    <IsoBench gx={1.05} gy={5.95} />
+    <IsoBench gx={6.3} gy={6.0} />
   </g>
 );
+
+type SignalColor = 'red' | 'yellow' | 'green';
+
+const signalBulbFill: Record<SignalColor, string> = {
+  red: '#ef4444',
+  yellow: '#facc15',
+  green: '#22c55e'
+};
+
+const CityTraffic: React.FC = () => {
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    const startedAt = performance.now();
+    const timer = window.setInterval(() => setElapsed(performance.now() - startedAt), 100);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const cycle = elapsed % 12_000;
+  const activeLight: SignalColor = cycle < 4_200 ? 'red' : cycle < 6_000 ? 'yellow' : 'green';
+  const crossLight: SignalColor = activeLight === 'red' ? 'green' : activeLight === 'green' ? 'red' : 'yellow';
+  const start = isoPt(5, 0.5);
+  const stop = isoPt(5, 3.45);
+  const finish = isoPt(5, 9.5);
+  const travel = (from: { x: number; y: number }, to: { x: number; y: number }, amount: number) => ({
+    x: from.x + (to.x - from.x) * amount,
+    y: from.y + (to.y - from.y) * amount
+  });
+  const carPosition = cycle < 3_500
+    ? travel(start, stop, cycle / 3_500)
+    : cycle < 6_000
+      ? stop
+      : travel(stop, finish, (cycle - 6_000) / 6_000);
+  const angle = Math.atan2(finish.y - start.y, finish.x - start.x) * 180 / Math.PI;
+
+  const renderSignal = (gx: number, gy: number, light: SignalColor, id: string) => {
+    const p = isoPt(gx, gy, 0);
+    return (
+      <g key={id} transform={`translate(${p.x} ${p.y})`}>
+        <ellipse cx="2" cy="1" rx="5" ry="2.5" fill="#0f172a" fillOpacity="0.2" />
+        <path d="M 0 0 V -20" stroke="#334155" strokeWidth="2.2" />
+        <rect x="-4.5" y="-36" width="9" height="17" rx="2" fill="#1e293b" stroke="#0f172a" strokeWidth="1" />
+        {(['red', 'yellow', 'green'] as const).map((color, index) => (
+          <circle
+            key={color}
+            cx="0"
+            cy={-32 + index * 5}
+            r="1.8"
+            fill={signalBulbFill[color]}
+            fillOpacity={light === color ? 1 : 0.2}
+            style={light === color ? { filter: `drop-shadow(0 0 2px ${signalBulbFill[color]})` } : undefined}
+          />
+        ))}
+      </g>
+    );
+  };
+
+  return (
+    <g aria-hidden="true">
+      {renderSignal(5.68, 3.85, activeLight, 'main-signal')}
+      {renderSignal(3.85, 5.68, crossLight, 'cross-signal')}
+      <g transform={`translate(${carPosition.x} ${carPosition.y})`}>
+        <g transform={`rotate(${angle})`}>
+          <ellipse cx="0" cy="5" rx="25" ry="8" fill="#0f172a" fillOpacity="0.28" />
+          <path d="M -24 -4 Q -22 -9 -15 -9 L 13 -9 Q 20 -8 23 -3 L 25 4 Q 24 7 20 7 L -20 7 Q -25 6 -25 2 Z" fill="#1666b4" stroke="#0f172a" strokeWidth="1.5" />
+          <path d="M -12 -8 Q -8 -15 0 -15 L 10 -14 Q 15 -12 17 -7 L 14 -5 L -12 -5 Z" fill="#1d4f86" stroke="#0f172a" strokeWidth="1.2" />
+          <path d="M -8 -12 L -1 -13 L -1 -6 L -13 -6 Z M 2 -13 L 9 -12 Q 12 -11 14 -7 L 2 -6 Z" fill="#bae6fd" stroke="#334155" strokeWidth="0.8" />
+          <path d="M -18 -7 L -14 -6 L -15 -3 L -21 -3 Z" fill="#f8fafc" />
+          <path d="M 18 -5 L 22 -3 L 21 0 L 18 -1 Z" fill="#fca5a5" />
+          <circle cx="-15" cy="6" r="4" fill="#111827" /><circle cx="15" cy="6" r="4" fill="#111827" />
+          <circle cx="-15" cy="6" r="1.6" fill="#94a3b8" /><circle cx="15" cy="6" r="1.6" fill="#94a3b8" />
+          <path d="M -8 7 L 10 7" stroke="#60a5fa" strokeWidth="1" />
+        </g>
+      </g>
+    </g>
+  );
+};
 
 const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
   if (cityId === 'tashkent') {
     return (
       <g>
-        <polygon points={isoTile(4.0, 4.0, 2.0, 2.0, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.3} />
-        <IsoBox gx={4.3} gy={4.3} w={1.4} d={1.4} h={16} topFill="#14b8a6" leftFill="#0f766e" rightFill="#115e59" />
-        <IsoDome cx={5.0} cy={5.0} gz={16} rx={36} ry={17} height={36} fill="#0d9488" />
+        <g transform="translate(0 -60)">
+          <polygon points={isoTile(4.25, 4.25, 1.5, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.3} />
+          <IsoBox gx={4.3} gy={4.3} w={1.4} d={1.4} h={16} topFill="#14b8a6" leftFill="#0f766e" rightFill="#115e59" />
+          <IsoDome cx={5.0} cy={5.0} gz={16} rx={36} ry={17} height={36} fill="#0d9488" />
+        </g>
         <IsoBox gx={0.35} gy={0.35} w={0.9} d={0.9} h={46} topFill="#38bdf8" leftFill="#0284c7" rightFill="#0369a1" />
         <IsoBox gx={0.45} gy={0.45} w={0.6} d={0.6} h={16} gz={46} topFill="#7dd3fc" leftFill="#0ea5e9" rightFill="#0284c7" />
         <IsoBox gx={8.75} gy={0.35} w={0.9} d={0.9} h={40} topFill="#2dd4bf" leftFill="#0d9488" rightFill="#0f766e" />
         <IsoGardenTree gx={0.6} gy={9.2} scale={1.1} />
         <IsoGardenTree gx={9.3} gy={9.2} scale={1.1} />
-        <IsoGardenTree gx={3.9} gy={4.2} scale={0.85} />
-        <IsoGardenTree gx={6.1} gy={5.8} scale={0.85} />
+        <IsoGardenTree gx={2.5} gy={5.9} scale={0.9} />
+        <IsoGardenTree gx={7.5} gy={6.0} scale={0.9} />
       </g>
     );
   }
@@ -271,13 +343,15 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
   if (cityId === 'samarkand') {
     return (
       <g>
-        <polygon points={isoTile(3.85, 3.85, 2.3, 2.3, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.4} />
-        <IsoBox gx={4.35} gy={4.0} w={1.3} d={0.9} h={28} topFill="#e2c799" leftFill="#c8a56f" rightFill="#a78450" />
-        <IsoBox gx={4.7} gy={4.82} w={0.6} d={0.14} h={34} topFill="#2dd4bf" leftFill="#0d9488" rightFill="#0f766e" />
-        <IsoDome cx={5.0} cy={4.4} gz={28} rx={22} ry={11} height={28} fill="#0891b2" />
-        <IsoDome cx={4.55} cy={4.4} gz={24} rx={13} ry={7} height={18} fill="#0d9488" spireHeight={9} />
-        <IsoBox gx={4.2} gy={4.8} w={0.22} d={0.22} h={48} topFill="#5eead4" leftFill="#0f766e" rightFill="#115e59" />
-        <IsoBox gx={5.6} gy={4.8} w={0.22} d={0.22} h={48} topFill="#5eead4" leftFill="#0f766e" rightFill="#115e59" />
+        <g transform="translate(0 -60)">
+          <polygon points={isoTile(4.25, 4.25, 1.5, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.4} />
+          <IsoBox gx={4.35} gy={4.0} w={1.3} d={0.9} h={28} topFill="#e2c799" leftFill="#c8a56f" rightFill="#a78450" />
+          <IsoBox gx={4.7} gy={4.82} w={0.6} d={0.14} h={34} topFill="#2dd4bf" leftFill="#0d9488" rightFill="#0f766e" />
+          <IsoDome cx={5.0} cy={4.4} gz={28} rx={22} ry={11} height={28} fill="#0891b2" />
+          <IsoDome cx={4.55} cy={4.4} gz={24} rx={13} ry={7} height={18} fill="#0d9488" spireHeight={9} />
+          <IsoBox gx={4.2} gy={4.8} w={0.22} d={0.22} h={48} topFill="#5eead4" leftFill="#0f766e" rightFill="#115e59" />
+          <IsoBox gx={5.6} gy={4.8} w={0.22} d={0.22} h={48} topFill="#5eead4" leftFill="#0f766e" rightFill="#115e59" />
+        </g>
         <IsoBox gx={0.4} gy={0.4} w={0.95} d={0.95} h={22} topFill="#e2c799" leftFill="#c8a56f" rightFill="#a78450" />
         <IsoDome cx={0.87} cy={0.87} gz={22} rx={17} ry={8.5} height={18} fill="#0d9488" />
         <IsoGardenTree gx={4.2} gy={5.85} scale={0.9} />
@@ -289,12 +363,14 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
   if (cityId === 'bukhara') {
     return (
       <g>
-        <polygon points={isoTile(4.1, 5.15, 1.8, 0.9, 0)} fill="#0ea5e9" fillOpacity={0.62} stroke="var(--color-border)" strokeWidth={1.5} />
-        <IsoBox gx={4.2} gy={3.95} w={1.6} d={1.0} h={16} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
-        <IsoDome cx={4.65} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#d97706" />
-        <IsoDome cx={5.35} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#b45309" />
-        <IsoBox gx={5.6} gy={3.95} w={0.46} d={0.46} h={58} topFill="#f59e0b" leftFill="#b45309" rightFill="#92400e" />
-        <IsoBox gx={5.54} gy={3.89} w={0.58} d={0.58} h={9} gz={58} topFill="#fbbf24" leftFill="#d97706" rightFill="#b45309" />
+        <g transform="translate(0 -60)">
+          <polygon points={isoTile(4.35, 5.0, 1.3, 0.7, 0)} fill="#0ea5e9" fillOpacity={0.62} stroke="var(--color-border)" strokeWidth={1.5} />
+          <IsoBox gx={4.2} gy={3.95} w={1.6} d={1.0} h={16} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
+          <IsoDome cx={4.65} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#d97706" />
+          <IsoDome cx={5.35} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#b45309" />
+          <IsoBox gx={5.6} gy={3.95} w={0.46} d={0.46} h={58} topFill="#f59e0b" leftFill="#b45309" rightFill="#92400e" />
+          <IsoBox gx={5.54} gy={3.89} w={0.58} d={0.58} h={9} gz={58} topFill="#fbbf24" leftFill="#d97706" rightFill="#b45309" />
+        </g>
         <IsoBox gx={8.7} gy={8.7} w={0.9} d={0.9} h={18} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
         <IsoDome cx={9.15} cy={9.15} gz={18} rx={16} ry={8} height={16} fill="#b45309" />
         <IsoGardenTree gx={4.05} gy={5.9} scale={0.85} />
@@ -305,10 +381,12 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
 
   return (
     <g>
-      <polygon points={isoTile(0.2, 4.15, 9.6, 0.25, 0)} fill="#0ea5e9" fillOpacity={0.5} stroke="none" />
-      <polygon points={isoTile(4.1, 4.35, 1.8, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-success)" strokeWidth={1.3} />
-      <IsoBox gx={4.35} gy={4.5} w={1.3} d={1.1} h={20} topFill="#34d399" leftFill="#059669" rightFill="#047857" />
-      <IsoDome cx={5.0} cy={5.05} gz={20} rx={24} ry={11} height={22} fill="#0d9488" />
+      <g transform="translate(0 -60)">
+        <polygon points={isoTile(4.1, 4.35, 1.8, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-success)" strokeWidth={1.3} />
+        <IsoBox gx={4.35} gy={4.5} w={1.3} d={1.1} h={20} topFill="#34d399" leftFill="#059669" rightFill="#047857" />
+        <IsoDome cx={5.0} cy={5.05} gz={20} rx={24} ry={11} height={22} fill="#0d9488" />
+      </g>
+      <polygon points={isoTile(0.2, 5.8, 1.8, 0.55, 0)} fill="#0ea5e9" fillOpacity={0.5} stroke="var(--color-border)" strokeOpacity={0.6} strokeWidth={1} />
       <polygon points={isoTile(0.3, 0.3, 1.1, 1.1, 0)} fill="var(--color-success)" fillOpacity={0.2} stroke="var(--color-success)" strokeWidth={1} />
       <polygon points={isoTile(8.6, 8.6, 1.1, 1.1, 0)} fill="var(--color-success)" fillOpacity={0.2} stroke="var(--color-success)" strokeWidth={1} />
       <IsoGardenTree gx={0.65} gy={0.65} scale={1.15} />
@@ -316,7 +394,7 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
       <IsoGardenTree gx={9.0} gy={8.9} scale={1.15} />
       <IsoGardenTree gx={9.3} gy={9.4} scale={0.95} />
       <IsoGardenTree gx={4.1} gy={5.7} scale={0.85} />
-      <IsoGardenTree gx={5.9} gy={4.5} scale={0.85} />
+      <IsoGardenTree gx={6.2} gy={4.0} scale={0.85} />
     </g>
   );
 };
@@ -345,23 +423,6 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const seasonalMultiplier = getSeasonalMultiplier(city, gameState.currentRound);
   const latestReport = gameState.reports[gameState.reports.length - 1];
   const previousReport = gameState.reports[gameState.reports.length - 2];
-  const [carVisible, setCarVisible] = useState(true);
-  const carTimerRef = useRef<number | null>(null);
-  useEffect(() => {
-    setCarVisible(true);
-    return () => {
-      if (carTimerRef.current !== null) window.clearTimeout(carTimerRef.current);
-      carTimerRef.current = null;
-    };
-  }, [gameState.settings.cityId]);
-  const handleCarAnimationEnd = () => {
-    setCarVisible(false);
-    if (carTimerRef.current !== null) window.clearTimeout(carTimerRef.current);
-    carTimerRef.current = window.setTimeout(() => {
-      carTimerRef.current = null;
-      setCarVisible(true);
-    }, 5_000);
-  };
 
   const [zoom, setZoom] = useState<number>(1);
   const [selectedMapFirmId, setSelectedMapFirmId] = useState<string | null>(null);
@@ -663,17 +724,21 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
               );
             })}
 
-            <polygon points={isoTile(4.5, 0, 1.0, 10, 0)} fill="var(--color-border)" fillOpacity={0.42} />
-            <polygon points={isoTile(0, 4.5, 10, 1.0, 0)} fill="var(--color-border)" fillOpacity={0.42} />
+            <polygon points={isoTile(4.5, 0, 1.0, 10, 0)} fill="#475569" fillOpacity={0.94} stroke="#cbd5e1" strokeOpacity={0.75} strokeWidth={1.4} />
+            <polygon points={isoTile(0, 4.5, 10, 1.0, 0)} fill="#475569" fillOpacity={0.94} stroke="#cbd5e1" strokeOpacity={0.75} strokeWidth={1.4} />
+            <line
+              x1={isoPt(5, 0.15).x} y1={isoPt(5, 0.15).y}
+              x2={isoPt(5, 9.85).x} y2={isoPt(5, 9.85).y}
+              stroke="#f8fafc" strokeOpacity={0.72} strokeWidth={1.2} strokeDasharray="9 12"
+            />
+            <line
+              x1={isoPt(0.15, 5).x} y1={isoPt(0.15, 5).y}
+              x2={isoPt(9.85, 5).x} y2={isoPt(9.85, 5).y}
+              stroke="#f8fafc" strokeOpacity={0.72} strokeWidth={1.2} strokeDasharray="9 12"
+            />
 
             <CityRoadDetails />
-            {carVisible && (
-              <g className={`city-car city-car-${gameState.settings.cityId}`} onAnimationEnd={handleCarAnimationEnd} aria-hidden="true">
-                <rect x="-50" y="-8" width="42" height="18" rx="6" fill="#2563eb" stroke="var(--color-surface)" strokeWidth="2" />
-                <rect x="-40" y="-5" width="18" height="12" rx="3" fill="#bfdbfe" />
-                <circle cx="-40" cy="11" r="3" fill="#111827" /><circle cx="-18" cy="11" r="3" fill="#111827" />
-              </g>
-            )}
+            <CityTraffic />
             <IsometricCityLandmark cityId={gameState.settings.cityId} />
 
             {[...offers]
