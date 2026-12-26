@@ -339,7 +339,8 @@ export function optimizeBotLiveDecision(
 export function updateBotLiveDecisions(
   state: GameState,
   city: CityConfig,
-  demandMultiplier = 1
+  demandMultiplier = 1,
+  now = Date.now()
 ): GameState {
   if (
     (state.phase !== 'business' && state.phase !== 'consumer') ||
@@ -349,12 +350,52 @@ export function updateBotLiveDecisions(
   }
 
   const decisions = { ...state.pendingDecisions };
-  let changed = false;
+  const updatedAt = state.botDecisionUpdatedRound === state.currentRound
+    ? { ...(state.botDecisionUpdatedAt ?? {}) }
+    : {};
+  let decisionsChanged = false;
+  let timestampsChanged = false;
+  const intervalByDifficulty = { easy: 60_000, normal: 35_000, smart: 20_000 } as const;
   for (const firm of state.firms) {
     if (!firm.isBot || firm.status !== 'active') continue;
+    const interval = intervalByDifficulty[firm.botDifficulty ?? state.settings.botDifficulty];
+    const lastUpdate = updatedAt[firm.id];
+    if (lastUpdate !== undefined && now - lastUpdate < interval) continue;
+
     const unitsAlreadyBought = state.pendingPurchases
       .filter((purchase) => purchase.targetFirmId === firm.id)
       .reduce((sum, purchase) => sum + purchase.quantity, 0);
+    const currentDecision = decisions[firm.id] ?? firm.lastDecision;
+    const availableStock = firm.inventory + Math.min(firm.capacity, Math.max(0, currentDecision.quantity));
+    const marketInputs = state.firms
+      .filter((candidate) => candidate.status === 'active')
+      .map((candidate) => {
+        const decision = decisions[candidate.id] ?? candidate.lastDecision;
+        return {
+          firmId: candidate.id,
+          price: decision.price,
+          effectivePrice: getEffectivePrice(decision.price, state.policy),
+          advertising: decision.advertising,
+          adStockPrev: candidate.adStock,
+          quality: decision.quality || candidate.quality || 1,
+          availableStock: candidate.inventory + Math.min(candidate.capacity, Math.max(0, decision.quantity)),
+          fixedCost: candidate.fixedCost ?? city.fixedCost,
+          avc: city.avc
+        };
+      });
+    const projectedDemand = computeMarketDemand(
+      city,
+      marketInputs,
+      state.policy,
+      state.currentRound,
+      state.firms.length,
+      { demandMultiplier }
+    )[firm.id] ?? 0;
+    const remainingStock = Math.max(0, availableStock - unitsAlreadyBought);
+    const shortage = projectedDemand > remainingStock;
+    const excessStock = remainingStock - projectedDemand > Math.max(100, remainingStock * 0.15);
+    if (!shortage && !excessStock) continue;
+
     const nextDecision = optimizeBotLiveDecision(
       firm,
       state.firms,
@@ -366,7 +407,6 @@ export function updateBotLiveDecisions(
       demandMultiplier,
       unitsAlreadyBought
     );
-    const currentDecision = decisions[firm.id] ?? firm.lastDecision;
     if (
       !Object.prototype.hasOwnProperty.call(decisions, firm.id) ||
       nextDecision.price !== currentDecision.price ||
@@ -374,10 +414,18 @@ export function updateBotLiveDecisions(
       nextDecision.advertising !== currentDecision.advertising ||
       nextDecision.quality !== currentDecision.quality
     ) {
-      changed = true;
+      decisionsChanged = true;
     }
     decisions[firm.id] = nextDecision;
+    updatedAt[firm.id] = now;
+    timestampsChanged = true;
   }
 
-  return changed ? { ...state, pendingDecisions: decisions } : state;
+  if (!decisionsChanged && !timestampsChanged) return state;
+  return {
+    ...state,
+    pendingDecisions: decisionsChanged ? decisions : state.pendingDecisions,
+    botDecisionUpdatedAt: updatedAt,
+    botDecisionUpdatedRound: state.currentRound
+  };
 }

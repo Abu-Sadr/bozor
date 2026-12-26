@@ -21,6 +21,9 @@ const settings: RoomSettings = {
 describe('live bot decisions', () => {
   it('re-optimizes active bots for the current market and respects the price ceiling', () => {
     const state = buildInitialRoomState(settings, 'human', 'Human', 'Human firm');
+    for (const bot of state.firms.filter((firm) => firm.isBot)) {
+      bot.lastDecision = { ...bot.lastDecision, quantity: 0 };
+    }
     state.policy.priceCeilingEnabled = true;
     state.policy.priceCeiling = 4_000;
     const city = getEffectiveCityIndustry(settings.cityId, settings.industryId);
@@ -36,6 +39,34 @@ describe('live bot decisions', () => {
       expect(decision.price).toBeLessThanOrEqual(4_000);
       expect(decision.quantity).toBeLessThanOrEqual(bot.capacity);
     }
+  });
+
+  it('respects 20, 35, and 60 second bot review intervals', () => {
+    const state = buildInitialRoomState(settings, 'human', 'Human', 'Human firm');
+    const bots = state.firms.filter((firm) => firm.isBot);
+    for (const [index, bot] of bots.entries()) {
+      bot.botDifficulty = (['smart', 'normal', 'easy'] as const)[index];
+      bot.cash = 0;
+      bot.lastDecision = { ...bot.lastDecision, quantity: 0 };
+    }
+    const city = getEffectiveCityIndustry(settings.cityId, settings.industryId);
+    const start = 100_000;
+    const first = updateBotLiveDecisions(state, city, 1, start);
+    expect(first.botDecisionUpdatedAt?.[bots[0].id]).toBe(start);
+    expect(first.botDecisionUpdatedAt?.[bots[1].id]).toBe(start);
+    expect(first.botDecisionUpdatedAt?.[bots[2].id]).toBe(start);
+
+    const beforeTwenty = updateBotLiveDecisions(first, city, 1, start + 19_999);
+    expect(beforeTwenty.botDecisionUpdatedAt?.[bots[0].id]).toBe(start);
+    const atTwenty = updateBotLiveDecisions(beforeTwenty, city, 1, start + 20_000);
+    expect(atTwenty.botDecisionUpdatedAt?.[bots[0].id]).toBe(start + 20_000);
+    expect(atTwenty.botDecisionUpdatedAt?.[bots[1].id]).toBe(start);
+
+    const atThirtyFive = updateBotLiveDecisions(atTwenty, city, 1, start + 35_000);
+    expect(atThirtyFive.botDecisionUpdatedAt?.[bots[1].id]).toBe(start + 35_000);
+    expect(atThirtyFive.botDecisionUpdatedAt?.[bots[2].id]).toBe(start);
+    const atSixty = updateBotLiveDecisions(atThirtyFive, city, 1, start + 60_000);
+    expect(atSixty.botDecisionUpdatedAt?.[bots[2].id]).toBe(start + 60_000);
   });
 
   it('does not plan production or advertising beyond an insolvent bot firm cash balance', () => {

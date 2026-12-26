@@ -468,6 +468,8 @@ export interface GameState {
   firms: FirmState[];
   players: PlayerState[];
   pendingDecisions: Record<string, FirmDecision>;
+  botDecisionUpdatedAt?: Record<string, number>;
+  botDecisionUpdatedRound?: number;
   pendingPurchases: PlayerPurchaseOrder[];
   pendingSadaqa?: PendingSadaqaOrder[];
   pendingBankLedger?: LedgerTransaction[];
