@@ -275,7 +275,8 @@ const CityTraffic: React.FC = () => {
     : cycle < 6_000
       ? stop
       : travel(stop, finish, (cycle - 6_000) / 6_000);
-  const angle = Math.atan2(finish.y - start.y, finish.x - start.x) * 180 / Math.PI;
+  // The car's front is drawn at the negative local x end, opposite the travel vector.
+  const angle = Math.atan2(finish.y - start.y, finish.x - start.x) * 180 / Math.PI + 180;
 
   const renderSignal = (gx: number, gy: number, light: SignalColor, id: string) => {
     const p = isoPt(gx, gy, 0);

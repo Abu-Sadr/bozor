@@ -104,15 +104,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
           </div>
 
           <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
-            {gameState && !roomOverlayOpen && (
-              <button
-                type="button"
-                onClick={() => handleNav('game')}
-                className="touch-target px-3 py-1.5 rounded-xl bg-accent text-accentText text-xs font-semibold"
-              >
-                {t.lobby_return_to_game}
-              </button>
-            )}
             <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} title={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt hover:border-accent">
               <IconGear className="h-5 w-5" />
             </button>
