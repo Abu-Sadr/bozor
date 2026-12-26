@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
 import { useAppStore, type AppRoute } from '../store/useAppStore';
 import { playSfx } from '../utils/sfx';
+import { SettingsPage } from '../features/settings/SettingsPage';
 import {
   IconBook,
   IconChartBar,
@@ -9,24 +10,40 @@ import {
   IconDomeBuilding,
   IconGear,
   IconScale,
-  IconShieldCheck,
-  IconSpeaker,
-  IconSpeakerOff,
   IconStorefront
 } from './Icons';
 
 interface LayoutProps {
   children: React.ReactNode;
+  roomOverlayOpen?: boolean;
+  roomContent?: React.ReactNode;
 }
 
-export const Layout: React.FC<LayoutProps> = ({ children }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = false, roomContent }) => {
   const { t } = useTranslation();
   const route = useAppStore((s) => s.route);
   const setRoute = useAppStore((s) => s.setRoute);
+  const setRoomOverlayOpen = useAppStore((s) => s.setRoomOverlayOpen);
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
-  const setSfxEnabled = useAppStore((s) => s.setSfxEnabled);
   const gameState = useAppStore((s) => s.gameState);
   const localPlayerId = useAppStore((s) => s.localPlayerId);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (settingsOpen) setSettingsOpen(false);
+      else if (roomOverlayOpen) setRoomOverlayOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [settingsOpen, roomOverlayOpen, setRoomOverlayOpen]);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    if (roomOverlayOpen || settingsOpen) document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [roomOverlayOpen, settingsOpen]);
 
   const hasRoom = Boolean(gameState);
   const isHost = Boolean(
@@ -39,25 +56,15 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     icon: React.ReactNode;
     disabled?: boolean;
   }> = [
+    { id: 'home', label: t.nav_home, icon: <IconDomeBuilding className="w-5 h-5" /> },
     { id: 'sandbox', label: t.nav_sandbox, icon: <IconChartBar className="w-5 h-5" /> },
-    {
-      id: 'lobby',
-      label: t.nav_lobby,
-      icon: <IconDomeBuilding className="w-5 h-5" />,
-      disabled: hasRoom
-    },
-    { id: 'game', label: t.nav_game, icon: <IconStorefront className="w-5 h-5" /> },
-    { id: 'bank', label: t.nav_bank, icon: <IconCoins className="w-5 h-5" /> },
-    { id: 'zakat', label: t.nav_zakat, icon: <IconShieldCheck className="w-5 h-5" /> },
-    { id: 'mayor', label: t.nav_mayor, icon: <IconScale className="w-5 h-5" /> },
-    {
-      id: 'teacher',
-      label: t.nav_teacher,
-      icon: <IconBook className="w-5 h-5" />,
-      disabled: hasRoom && !isHost
-    },
-    { id: 'halal', label: t.nav_halal, icon: <IconShieldCheck className="w-5 h-5" /> },
-    { id: 'settings', label: t.nav_settings, icon: <IconGear className="w-5 h-5" /> }
+    { id: 'reference', label: t.nav_reference, icon: <IconBook className="w-5 h-5" /> }
+  ];
+  const roomNavItems = [
+    { id: 'game' as AppRoute, label: t.nav_game, icon: <IconStorefront className="w-5 h-5" /> },
+    { id: 'bank' as AppRoute, label: t.nav_bank, icon: <IconCoins className="w-5 h-5" /> },
+    { id: 'mayor' as AppRoute, label: t.nav_mayor, icon: <IconScale className="w-5 h-5" /> },
+    { id: 'teacher' as AppRoute, label: t.nav_teacher, icon: <IconBook className="w-5 h-5" />, disabled: hasRoom && !isHost }
   ];
 
   const handleNav = (id: AppRoute, disabled?: boolean) => {
@@ -73,7 +80,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={() => handleNav('sandbox')}
+              onClick={() => handleNav('home')}
               className="flex items-center gap-2.5 text-left touch-target min-w-0"
             >
               <div className="w-9 h-9 rounded-xl bg-accent text-accentText flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
@@ -96,8 +103,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {gameState && route !== 'game' && (
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
+            {gameState && !roomOverlayOpen && (
               <button
                 type="button"
                 onClick={() => handleNav('game')}
@@ -106,13 +113,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 {t.lobby_return_to_game}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setSfxEnabled(!sfxEnabled)}
-              className="touch-target hidden sm:flex items-center justify-center rounded-lg border border-border bg-surfaceAlt hover:border-accent"
-              aria-label={sfxEnabled ? t.sfx_on : t.sfx_off}
-            >
-              {sfxEnabled ? <IconSpeaker className="w-4 h-4 text-accent" /> : <IconSpeakerOff className="w-4 h-4 text-textSecondary" />}
+            <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt hover:border-accent">
+              <IconGear className="h-5 w-5" />
             </button>
           </div>
         </div>
@@ -151,8 +153,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       </footer>
 
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-surface/95 backdrop-blur">
-        <div className="grid grid-cols-5 gap-0.5 px-1 py-1">
-          {navItems.slice(0, 5).map((item) => {
+        <div className="grid grid-cols-3 gap-0.5 px-1 py-1">
+          {navItems.map((item) => {
             const active = route === item.id;
             return (
               <button
@@ -170,22 +172,41 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             );
           })}
         </div>
-        <div className="grid grid-cols-4 gap-1 px-1.5 py-1 border-t border-border/60 bg-surfaceAlt text-[10px]">
-          {navItems.slice(5).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              disabled={item.disabled}
-              onClick={() => handleNav(item.id, item.disabled)}
-              className={`min-h-[44px] px-1 rounded font-medium flex items-center justify-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed ${
-                route === item.id ? 'text-accent bg-surface' : 'text-textSecondary'
-              }`}
-            >
-              <span className="truncate">{item.label}</span>
-            </button>
-          ))}
-        </div>
       </nav>
+
+      {roomOverlayOpen && gameState && (
+        <div className="fixed inset-0 z-50 flex min-h-0 flex-col overflow-hidden bg-bg text-textPrimary">
+          <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-3 sm:px-6">
+            <div className="font-bold">{gameState.settings.roomCode}</div>
+            <button type="button" onClick={() => setRoomOverlayOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border px-3 text-sm font-semibold">
+              {t.common_close}
+            </button>
+            <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt">
+              <IconGear className="h-5 w-5" />
+            </button>
+          </header>
+          <main className="min-h-0 flex-1 overflow-y-auto px-3 py-4 pb-24 sm:px-6">{roomContent}</main>
+          <nav className="absolute bottom-0 left-0 right-0 z-10 border-t border-border bg-surface/95 backdrop-blur">
+            <div className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-1.5 py-1 md:static md:flex md:justify-center">
+              {roomNavItems.map((item) => (
+                <button key={item.id} type="button" onClick={() => handleNav(item.id)} className={`min-h-[48px] rounded-lg px-2 text-xs font-medium md:px-4 md:text-sm ${route === item.id ? 'bg-surfaceAlt text-accent' : 'text-textSecondary'}`}>
+                  <span className="flex flex-col items-center justify-center gap-0.5 md:flex-row md:gap-1.5">{item.icon}{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+        </div>
+      )}
+      {settingsOpen && (
+        <div className="fixed inset-0 z-[60] overflow-y-auto bg-bg/95 px-3 py-4 sm:px-6" role="dialog" aria-modal="true" aria-label={t.nav_settings}>
+          <div className="mx-auto max-w-3xl">
+            <div className="mb-3 flex justify-end">
+              <button type="button" onClick={() => setSettingsOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border bg-surface px-4 text-sm font-semibold">{t.common_close}</button>
+            </div>
+            <SettingsPage />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

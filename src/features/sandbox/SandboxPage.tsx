@@ -23,11 +23,8 @@ import { isRoundTimerExpired } from '../../engine/timer';
 import type { CityId } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
+import { ZakatPage } from '../zakat/ZakatPage';
 import { playSfx } from '../../utils/sfx';
-
-const EconomicsLibrary = React.lazy(() =>
-  import('./EconomicsLibrary').then((module) => ({ default: module.EconomicsLibrary }))
-);
 
 export const SandboxPage: React.FC = () => {
   const { t, lang } = useTranslation();
@@ -38,7 +35,7 @@ export const SandboxPage: React.FC = () => {
   const setRoute = useAppStore((s) => s.setRoute);
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
 
-  const [tab, setTab] = useState<'be' | 'el' | 'growth' | 'library'>('be');
+  const [tab, setTab] = useState<'be' | 'el' | 'growth' | 'zakat'>('be');
   const [targetProfit, setTargetProfit] = useState(3_000_000);
   const [newPrice, setNewPrice] = useState(Math.round(draft.price * 1.15));
   const [cap0, setCap0] = useState(50_000_000);
@@ -128,7 +125,7 @@ export const SandboxPage: React.FC = () => {
           type="button"
           onClick={() => {
             playSfx('click', sfxEnabled);
-            setRoute(gameState ? 'game' : 'lobby');
+            setRoute(gameState ? 'game' : 'home');
           }}
           className="touch-target px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText font-semibold text-sm flex items-center justify-center gap-2"
         >
@@ -143,7 +140,7 @@ export const SandboxPage: React.FC = () => {
             { id: 'be', label: t.sb_tab_be },
             { id: 'el', label: t.sb_tab_el },
             { id: 'growth', label: t.sb_tab_growth },
-            { id: 'library', label: t.sb_tab_library }
+            { id: 'zakat', label: t.nav_zakat }
           ] as const
         ).map((item) => (
           <button
@@ -299,21 +296,6 @@ export const SandboxPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-surface border border-border rounded-xl p-3.5 text-xs space-y-1">
-                <div className="font-bold text-sm text-accent">{t.sb_explain_title}</div>
-                <p>
-                  {lang === 'uz'
-                    ? `Har bir donadan ${formatUzs(be.contributionMargin, lang)} foyda qoladi. ${formatUzs(draft.fixedCost, lang)} ijarani qoplash uchun kamida ${be.breakEvenUnits} dona sotish kerak.`
-                    : `С каждой единицы остаётся ${formatUzs(be.contributionMargin, lang)} маржи. Чтобы покрыть аренду ${formatUzs(draft.fixedCost, lang)}, нужно продать минимум ${be.breakEvenUnits} ед.`}
-                </p>
-              </div>
-              <div className="bg-surface border border-border rounded-xl p-3.5 text-xs space-y-1">
-                <div className="font-bold text-sm">{t.sb_cheat_title}</div>
-                <p className="font-mono">Q* = FC / (P − AVC)</p>
-                <p className="font-mono">P_target = AVC + (FC + Profit) / Q</p>
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -608,17 +590,7 @@ export const SandboxPage: React.FC = () => {
         </div>
       )}
 
-      {tab === 'library' && (
-        <React.Suspense
-          fallback={
-            <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-textSecondary">
-              {t.sb_library_loading}
-            </div>
-          }
-        >
-          <EconomicsLibrary />
-        </React.Suspense>
-      )}
+      {tab === 'zakat' && <ZakatPage />}
     </div>
   );
 };

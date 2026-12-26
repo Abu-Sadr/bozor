@@ -36,7 +36,7 @@ export const TeacherPage: React.FC = () => {
           type="button"
           onClick={() => {
             playSfx('click', sfxEnabled);
-            setRoute('lobby');
+            setRoute('home');
           }}
           className="touch-target px-5 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText text-sm font-semibold"
         >

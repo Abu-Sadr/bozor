@@ -3,6 +3,9 @@ import type { TranslationDict } from './types';
 export const ru: TranslationDict = {
   appTitle: 'Bozor',
   appSubtitle: 'Экономический симулятор без риба',
+  nav_home: 'Главная',
+  nav_reference: 'Справочник',
+  reference_guide: 'Пособие и экзамены',
   nav_sandbox: 'Песочница',
   nav_lobby: 'Города',
   nav_game: 'Рынок',

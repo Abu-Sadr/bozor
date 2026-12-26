@@ -2,19 +2,19 @@ import React, { useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { IslamicBankPage } from './features/bank/IslamicBankPage';
 import { GameRoomPage } from './features/game/GameRoomPage';
-import { HalalPrinciplesPage } from './features/halal/HalalPrinciplesPage';
+import { ReferencePage } from './features/reference/ReferencePage';
 import { LobbyPage } from './features/lobby/LobbyPage';
 import { MayorPage } from './features/mayor/MayorPage';
 import { SandboxPage } from './features/sandbox/SandboxPage';
-import { SettingsPage } from './features/settings/SettingsPage';
 import { TeacherPage } from './features/teacher/TeacherPage';
-import { ZakatPage } from './features/zakat/ZakatPage';
 import { useTranslation } from './i18n/useTranslation';
 import { useAppStore } from './store/useAppStore';
 import { getActiveTransport } from './transport';
 
 export const App: React.FC = () => {
   const route = useAppStore((s) => s.route);
+  const baseRoute = useAppStore((s) => s.baseRoute);
+  const roomOverlayOpen = useAppStore((s) => s.roomOverlayOpen);
   const theme = useAppStore((s) => s.theme);
   const onlineMode = useAppStore((s) => s.onlineMode);
   const roomCode = useAppStore((s) => s.gameState?.settings.roomCode);
@@ -49,10 +49,19 @@ export const App: React.FC = () => {
   }, [roomCode, onlineMode, handleTransportSync, handleHostMessage, handleTransportError]);
 
   const roomKey = roomCode ?? 'no-room';
+  const roomContent = route === 'game'
+    ? <GameRoomPage key={roomKey} />
+    : route === 'bank'
+      ? <IslamicBankPage />
+      : route === 'mayor'
+        ? <MayorPage />
+        : route === 'teacher'
+          ? <TeacherPage key={roomKey} />
+          : null;
 
   return (
     <>
-      <Layout>
+      <Layout roomOverlayOpen={roomOverlayOpen} roomContent={roomContent}>
         {lastActionError === 'online_action_failed' && (
           <div
             role="alert"
@@ -64,15 +73,9 @@ export const App: React.FC = () => {
             </button>
           </div>
         )}
-        {route === 'sandbox' && <SandboxPage />}
-        {route === 'lobby' && <LobbyPage />}
-        {route === 'game' && <GameRoomPage key={roomKey} />}
-        {route === 'bank' && <IslamicBankPage />}
-        {route === 'zakat' && <ZakatPage />}
-        {route === 'teacher' && <TeacherPage key={roomKey} />}
-        {route === 'halal' && <HalalPrinciplesPage />}
-        {route === 'mayor' && <MayorPage />}
-        {route === 'settings' && <SettingsPage />}
+        {baseRoute === 'sandbox' && <SandboxPage />}
+        {baseRoute === 'reference' && <ReferencePage />}
+        {baseRoute === 'home' && <LobbyPage />}
       </Layout>
     </>
   );

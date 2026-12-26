@@ -49,15 +49,13 @@ import { isSupabaseConfigured } from '../transport/supabaseClient';
 import type { BankActionPayload, TransportMessage } from '../transport/types';
 
 export type AppRoute =
+  | 'home'
   | 'sandbox'
-  | 'lobby'
+  | 'reference'
   | 'game'
   | 'bank'
-  | 'zakat'
   | 'teacher'
-  | 'halal'
-  | 'mayor'
-  | 'settings';
+  | 'mayor';
 
 export interface SandboxPresetDraft {
   cityId: CityId;
@@ -261,6 +259,8 @@ function applyDealOfferOnHost(gs: GameState, offer: DealOffer): GameState {
 
 interface AppStoreState {
   route: AppRoute;
+  baseRoute: AppRoute;
+  roomOverlayOpen: boolean;
   language: Language;
   theme: ThemeMode;
   sfxEnabled: boolean;
@@ -277,6 +277,7 @@ interface AppStoreState {
   lastActionError: string | null;
 
   setRoute: (route: AppRoute) => void;
+  setRoomOverlayOpen: (open: boolean) => void;
   setLanguage: (lang: Language) => void;
   setTheme: (theme: ThemeMode) => void;
   setSfxEnabled: (enabled: boolean) => void;
@@ -369,7 +370,9 @@ const DEFAULT_SANDBOX_DRAFT: SandboxPresetDraft = {
 export const useAppStore = create<AppStoreState>()(
   persist(
     (set, get) => ({
-      route: 'sandbox',
+      route: 'home',
+      baseRoute: 'home',
+      roomOverlayOpen: false,
       language: 'ru',
       theme: 'light',
       sfxEnabled: false,
@@ -385,7 +388,13 @@ export const useAppStore = create<AppStoreState>()(
       gameState: null,
       lastActionError: null,
 
-      setRoute: (route) => set({ route }),
+      setRoute: (route) => {
+        const isRoomRoute = route === 'game' || route === 'bank' || route === 'mayor' || route === 'teacher';
+        set(() => isRoomRoute
+          ? { route, roomOverlayOpen: true }
+          : { route, baseRoute: route, roomOverlayOpen: false });
+      },
+      setRoomOverlayOpen: (roomOverlayOpen) => set({ roomOverlayOpen }),
       setLanguage: (language) => set({ language }),
       setTheme: (theme) => set({ theme }),
       setSfxEnabled: (sfxEnabled) => set({ sfxEnabled }),
@@ -432,13 +441,13 @@ export const useAppStore = create<AppStoreState>()(
         };
         const created = await transport.createRoom(roomSettings, pid, playerName, firmName);
         if (get().onlineMode && isSupabaseConfigured) {
-          set({ gameState: created, lastActionError: null, route: 'game' });
+          set({ gameState: created, lastActionError: null, route: 'game', roomOverlayOpen: true });
           return;
         }
         const ev1 = generateRoundEvent(created, 1);
         const withEvent = { ...created, activeEvents: [ev1], isPaused: false };
         localTransport.broadcastState(withEvent);
-        set({ gameState: withEvent, lastActionError: null, route: 'game' });
+        set({ gameState: withEvent, lastActionError: null, route: 'game', roomOverlayOpen: true });
       },
 
       joinGameRoom: async (roomCode, playerName, firmName) => {
@@ -451,7 +460,7 @@ export const useAppStore = create<AppStoreState>()(
           firmName
         );
         if (!joined) return false;
-        set({ gameState: joined, lastActionError: null, route: 'game' });
+        set({ gameState: joined, lastActionError: null, route: 'game', roomOverlayOpen: true });
         return true;
       },
 
@@ -1202,7 +1211,9 @@ export const useAppStore = create<AppStoreState>()(
         const me = gs?.players.find((player) => player.id === pid);
         if (!gs || !me || me.isBot) {
           set({
-            route: 'lobby',
+            route: 'home',
+            baseRoute: 'home',
+            roomOverlayOpen: false,
             gameState: null,
             appliedToTurnDecision: null,
             lastActionError: null
@@ -1233,7 +1244,9 @@ export const useAppStore = create<AppStoreState>()(
         }
 
         set({
-          route: 'lobby',
+          route: 'home',
+          baseRoute: 'home',
+          roomOverlayOpen: false,
           gameState: null,
           appliedToTurnDecision: null,
           lastActionError: null

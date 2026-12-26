@@ -4,6 +4,9 @@ import type { TranslationDict } from './types';
 export const uz: TranslationDict = {
   appTitle: 'Bozor',
   appSubtitle: "Ribosiz o'quv iqtisodiy simulyator", // TODO: проверить носителем
+  nav_home: 'Bosh sahifa',
+  nav_reference: "Ma'lumotnoma",
+  reference_guide: "Qo'llanma va imtihonlar",
   nav_sandbox: 'Qumdon', // TODO: проверить носителем
   nav_lobby: 'Shaharlar',
   nav_game: 'Bozor',

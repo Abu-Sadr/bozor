@@ -1,6 +1,9 @@
 export interface TranslationDict {
   appTitle: string;
   appSubtitle: string;
+  nav_home: string;
+  nav_reference: string;
+  reference_guide: string;
   nav_sandbox: string;
   nav_lobby: string;
   nav_game: string;

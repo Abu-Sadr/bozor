@@ -483,7 +483,7 @@ export const GameRoomPage: React.FC = () => {
         <p className="text-sm text-textSecondary">{t.game_no_room}</p>
         <button
           type="button"
-          onClick={() => setRoute('lobby')}
+          onClick={() => setRoute('home')}
           className="touch-target px-5 py-2.5 rounded-xl bg-accent text-accentText text-sm font-semibold"
         >
           {t.game_go_lobby}
