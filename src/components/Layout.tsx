@@ -113,7 +113,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
                 {t.lobby_return_to_game}
               </button>
             )}
-            <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt hover:border-accent">
+            <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} title={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt hover:border-accent">
               <IconGear className="h-5 w-5" />
             </button>
           </div>
@@ -178,12 +178,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
         <div className="fixed inset-0 z-50 flex min-h-0 flex-col overflow-hidden bg-bg text-textPrimary">
           <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-3 sm:px-6">
             <div className="font-bold">{gameState.settings.roomCode}</div>
-            <button type="button" onClick={() => setRoomOverlayOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border px-3 text-sm font-semibold">
-              {t.common_close}
-            </button>
-            <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt">
-              <IconGear className="h-5 w-5" />
-            </button>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button type="button" onClick={() => setRoomOverlayOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border px-3 text-sm font-semibold">
+                {t.common_close}
+              </button>
+              <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} title={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt">
+                <IconGear className="h-5 w-5" />
+              </button>
+            </div>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto px-3 py-4 pb-24 sm:px-6">{roomContent}</main>
           <nav className="absolute bottom-0 left-0 right-0 z-10 border-t border-border bg-surface/95 backdrop-blur">

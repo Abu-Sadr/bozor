@@ -612,7 +612,7 @@ export const GameRoomPage: React.FC = () => {
           onClick={() => {
             void leaveRoom();
           }}
-          className="touch-target w-full rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-textSecondary"
+          className="touch-target inline-flex w-auto self-start rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-textSecondary"
         >
           {t.game_btn_leave_room}
         </button>
@@ -874,28 +874,6 @@ export const GameRoomPage: React.FC = () => {
                 lang={lang}
                 onSelectFirm={openFirmDrawer}
               />
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {consumerSnapshot.firmOffers.map((offer) => (
-                  <button
-                    key={offer.firm.id}
-                    type="button"
-                    onClick={() => openFirmDrawer(offer.firm.id)}
-                    className="touch-target flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surfaceAlt px-3 text-left text-xs hover:border-accent"
-                  >
-                    <span className="min-w-0 truncate font-semibold">{offer.firm.name}</span>
-                    <span className="shrink-0 text-right">
-                      {offer.firm.status === 'bankrupt' ? (
-                        <strong className="text-danger">{t.game_map_bankrupt}</strong>
-                      ) : (
-                        <>
-                          <strong className="text-accent">{formatUzs(offer.effectivePrice, lang)}</strong>
-                          <span className="ml-2 text-textSecondary">{t.game_stock_left}: {offer.stock}</span>
-                        </>
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
             </div>
             {gameState.phase === 'consumer' && (
               <div className="flex flex-wrap gap-2 rounded-2xl border border-border bg-surface p-3">

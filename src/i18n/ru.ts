@@ -432,7 +432,7 @@ export const ru: TranslationDict = {
   game_pending_offers: 'Входящие и исходящие оферты M&A / Мудараба',
   game_offer_accept: 'Да (принять)',
   game_offer_reject: 'Нет (отклонить)',
-  game_trust_score: 'Доверие (trustScore)',
+  game_trust_score: 'Доверие',
 
   learn_breakdown_title: 'Разбор раунда (обучение)',
   learn_statements_title: 'Финансовая отчётность (P&L, Движение денег, Мини-баланс)',

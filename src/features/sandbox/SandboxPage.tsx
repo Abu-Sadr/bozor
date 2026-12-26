@@ -10,7 +10,7 @@ import {
   YAxis
 } from 'recharts';
 import { NumberInput } from '../../components/NumberInput';
-import { IconChartBar, IconDomeBuilding } from '../../components/Icons';
+import { IconChartBar } from '../../components/Icons';
 import { CITY_LIST } from '../../data/cities';
 import {
   calculateBreakeven,
@@ -32,7 +32,6 @@ export const SandboxPage: React.FC = () => {
   const setSandboxDraft = useAppStore((s) => s.setSandboxDraft);
   const applySandboxToTurn = useAppStore((s) => s.applySandboxToTurn);
   const gameState = useAppStore((s) => s.gameState);
-  const setRoute = useAppStore((s) => s.setRoute);
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
 
   const [tab, setTab] = useState<'be' | 'el' | 'growth' | 'zakat'>('be');
@@ -121,17 +120,6 @@ export const SandboxPage: React.FC = () => {
           </h1>
           <p className="text-xs sm:text-sm text-textSecondary">{t.sb_subtitle}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            playSfx('click', sfxEnabled);
-            setRoute(gameState ? 'game' : 'home');
-          }}
-          className="touch-target px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText font-semibold text-sm flex items-center justify-center gap-2"
-        >
-          <IconDomeBuilding className="w-4 h-4" />
-          <span>{t.sb_enter_city_btn}</span>
-        </button>
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

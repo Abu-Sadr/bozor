@@ -51,3 +51,46 @@ select {
   min-height: 44px;
   min-width: 44px;
 }
+
+.city-tree {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation-name: city-tree-breeze;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.city-crosswalk {
+  stroke: var(--color-surface);
+  stroke-width: 2.2;
+  stroke-linecap: butt;
+  opacity: 0.8;
+}
+.dark .city-window { fill-opacity: .62; filter: drop-shadow(0 0 2px var(--color-warning)); }
+
+.city-signal circle { fill: #334155; }
+.city-signal-0 .signal-red { fill: #ef4444; animation: signal-red 6s linear infinite; }
+.city-signal-0 .signal-yellow { fill: #facc15; animation: signal-yellow 6s linear infinite; }
+.city-signal-0 .signal-green { fill: #22c55e; animation: signal-green 6s linear infinite; }
+.city-signal-1 .signal-red { fill: #ef4444; animation: signal-red 6s linear -3s infinite; }
+.city-signal-1 .signal-yellow { fill: #facc15; animation: signal-yellow 6s linear -3s infinite; }
+.city-signal-1 .signal-green { fill: #22c55e; animation: signal-green 6s linear -3s infinite; }
+
+.city-car { animation-duration: 10s; animation-timing-function: linear; animation-fill-mode: forwards; }
+.city-car-tashkent { animation-name: city-car-tashkent; }
+.city-car-samarkand { animation-name: city-car-samarkand; }
+.city-car-bukhara { animation-name: city-car-bukhara; }
+.city-car-fergana { animation-name: city-car-fergana; }
+
+@keyframes city-tree-breeze { 0%, 100% { transform: rotate(-1deg); } 50% { transform: rotate(1deg); } }
+@keyframes city-car-tashkent { from { transform: translate(-80px, 320px); } to { transform: translate(1040px, 320px); } }
+@keyframes city-car-samarkand { from { transform: translate(600px, 650px); } to { transform: translate(600px, -80px); } }
+@keyframes city-car-bukhara { from { transform: translate(1040px, 420px); } to { transform: translate(-80px, 220px); } }
+@keyframes city-car-fergana { from { transform: translate(-80px, 270px); } to { transform: translate(1040px, 390px); } }
+@keyframes signal-red { 0%, 44% { opacity: 1; } 45%, 100% { opacity: .2; } }
+@keyframes signal-yellow { 0%, 44% { opacity: .2; } 45%, 55% { opacity: 1; } 56%, 100% { opacity: .2; } }
+@keyframes signal-green { 0%, 55% { opacity: .2; } 56%, 100% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .city-tree, .city-car, .city-signal circle { animation: none !important; }
+}

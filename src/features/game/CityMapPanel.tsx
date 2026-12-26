@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CITIES } from '../../data/cities';
 import { getSeasonalMultiplier } from '../../engine/demand';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
@@ -39,6 +39,16 @@ function isoPt(gx: number, gy: number, gz = 0): { x: number; y: number } {
 
 function pts(points: Array<{ x: number; y: number }>): string {
   return points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+}
+
+function quadPoint(
+  a: { x: number; y: number }, b: { x: number; y: number },
+  c: { x: number; y: number }, d: { x: number; y: number },
+  u: number, v: number
+): { x: number; y: number } {
+  const bottom = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+  const top = { x: d.x + (c.x - d.x) * u, y: d.y + (c.y - d.y) * u };
+  return { x: bottom.x + (top.x - bottom.x) * v, y: bottom.y + (top.y - bottom.y) * v };
 }
 
 function isoTile(gx: number, gy: number, w: number, d: number, gz = 0): string {
@@ -85,12 +95,27 @@ const IsoBox: React.FC<IsoBoxProps> = ({
   const t10 = isoPt(gx + w, gy, gz + h);
   const t11 = isoPt(gx + w, gy + d, gz + h);
   const t01 = isoPt(gx, gy + d, gz + h);
+  const leftWindow = (u: number, v: number) => pts([
+    quadPoint(p01, p11, t11, t01, u, v), quadPoint(p01, p11, t11, t01, u + 0.14, v),
+    quadPoint(p01, p11, t11, t01, u + 0.14, v + 0.2), quadPoint(p01, p11, t11, t01, u, v + 0.2)
+  ]);
+  const rightWindow = (u: number, v: number) => pts([
+    quadPoint(p11, p10, t10, t11, u, v), quadPoint(p11, p10, t10, t11, u + 0.14, v),
+    quadPoint(p11, p10, t10, t11, u + 0.14, v + 0.2), quadPoint(p11, p10, t10, t11, u, v + 0.2)
+  ]);
 
   return (
-    <g opacity={opacity}>
+    <g opacity={opacity} filter="url(#city-building-shadow)">
       <polygon points={pts([p01, p11, t11, t01])} fill={leftFill} stroke={stroke} strokeWidth={1.1} />
       <polygon points={pts([p11, p10, t10, t11])} fill={rightFill} stroke={stroke} strokeWidth={1.1} />
       <polygon points={pts([t00, t10, t11, t01])} fill={topFill} stroke={stroke} strokeWidth={1.1} />
+      <polyline points={pts([t01, t11, t10])} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={2.2} />
+      {[0.28, 0.62].map((u) => <polygon key={`lw-${u}`} className="city-window" points={leftWindow(u, 0.48)} fill="var(--color-warning)" fillOpacity={0.3} stroke="var(--color-warning)" strokeOpacity={0.55} strokeWidth={0.8} />)}
+      {[0.26, 0.6].map((u) => <polygon key={`rw-${u}`} className="city-window" points={rightWindow(u, 0.48)} fill="var(--color-warning)" fillOpacity={0.3} stroke="var(--color-warning)" strokeOpacity={0.55} strokeWidth={0.8} />)}
+      <polygon points={pts([
+        quadPoint(p01, p11, t11, t01, 0.43, 0), quadPoint(p01, p11, t11, t01, 0.62, 0),
+        quadPoint(p01, p11, t11, t01, 0.62, 0.34), quadPoint(p01, p11, t11, t01, 0.43, 0.34)
+      ])} fill="rgba(15,23,42,0.42)" stroke="rgba(255,255,255,0.2)" strokeWidth={0.8} />
     </g>
   );
 };
@@ -120,7 +145,7 @@ const IsoDome: React.FC<IsoDomeProps> = ({
 }) => {
   const center = isoPt(cx, cy, gz);
   return (
-    <g>
+    <g filter="url(#city-building-shadow)">
       <ellipse
         cx={center.x}
         cy={center.y}
@@ -176,7 +201,7 @@ const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: num
 }) => {
   const base = isoPt(gx, gy, gz);
   return (
-    <g>
+    <g className="city-tree" style={{ animationDelay: `${((gx * 0.31 + gy * 0.17) % 2).toFixed(2)}s`, animationDuration: `${(3.5 + ((gx + gy) % 3) * 0.7).toFixed(1)}s` }}>
       <line
         x1={base.x}
         y1={base.y}
@@ -195,6 +220,35 @@ const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: num
     </g>
   );
 };
+
+const CityRoadDetails: React.FC = () => (
+  <g aria-hidden="true">
+    {[0, 1, 2, 3, 4].map((i) => {
+      const a = isoPt(4.56, 3.55 + i * 0.13, 1);
+      const b = isoPt(5.44, 3.55 + i * 0.13, 1);
+      return <line key={`cross-a-${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="city-crosswalk" />;
+    })}
+    {[0, 1, 2, 3, 4].map((i) => {
+      const a = isoPt(3.55 + i * 0.13, 4.56, 1);
+      const b = isoPt(3.55 + i * 0.13, 5.44, 1);
+      return <line key={`cross-b-${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="city-crosswalk" />;
+    })}
+    {[0, 1].map((index) => {
+      const p = isoPt(index ? 5.58 : 4.42, index ? 4.42 : 5.58, 8);
+      return <g key={`signal-${index}`} className={`city-signal city-signal-${index}`} transform={`translate(${p.x} ${p.y})`}>
+        <rect x="-4" y="-15" width="8" height="20" rx="2" fill="#263238" />
+        <circle className="signal-red" cx="0" cy="-10" r="2" />
+        <circle className="signal-yellow" cx="0" cy="-3" r="2" />
+        <circle className="signal-green" cx="0" cy="3" r="2" />
+      </g>;
+    })}
+    {[0, 1, 2].map((i) => {
+      const a = isoPt(2.5 + i * 0.5, 6.1, 1);
+      const b = isoPt(2.9 + i * 0.5, 6.1, 1);
+      return <g key={`bench-${i}`} stroke="var(--color-warning)" strokeWidth="2.2" strokeLinecap="round"><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} /><line x1={a.x + 2} y1={a.y} x2={a.x + 2} y2={a.y + 4} /><line x1={b.x - 2} y1={b.y} x2={b.x - 2} y2={b.y + 4} /></g>;
+    })}
+  </g>
+);
 
 const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
   if (cityId === 'tashkent') {
@@ -291,6 +345,23 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const seasonalMultiplier = getSeasonalMultiplier(city, gameState.currentRound);
   const latestReport = gameState.reports[gameState.reports.length - 1];
   const previousReport = gameState.reports[gameState.reports.length - 2];
+  const [carVisible, setCarVisible] = useState(true);
+  const carTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    setCarVisible(true);
+    return () => {
+      if (carTimerRef.current !== null) window.clearTimeout(carTimerRef.current);
+      carTimerRef.current = null;
+    };
+  }, [gameState.settings.cityId]);
+  const handleCarAnimationEnd = () => {
+    setCarVisible(false);
+    if (carTimerRef.current !== null) window.clearTimeout(carTimerRef.current);
+    carTimerRef.current = window.setTimeout(() => {
+      carTimerRef.current = null;
+      setCarVisible(true);
+    }, 5_000);
+  };
 
   const [zoom, setZoom] = useState<number>(1);
   const [selectedMapFirmId, setSelectedMapFirmId] = useState<string | null>(null);
@@ -547,6 +618,9 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
                 <stop offset="0%" stopColor="var(--color-surface)" stopOpacity="0.95" />
                 <stop offset="100%" stopColor="var(--color-surface-alt)" stopOpacity="0.95" />
               </linearGradient>
+              <filter id="city-building-shadow" x="-35%" y="-35%" width="180%" height="190%" colorInterpolationFilters="sRGB">
+                <feDropShadow dx="3" dy="7" stdDeviation="5" floodColor="#0f172a" floodOpacity="0.28" />
+              </filter>
             </defs>
 
             <polygon
@@ -592,6 +666,14 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
             <polygon points={isoTile(4.5, 0, 1.0, 10, 0)} fill="var(--color-border)" fillOpacity={0.42} />
             <polygon points={isoTile(0, 4.5, 10, 1.0, 0)} fill="var(--color-border)" fillOpacity={0.42} />
 
+            <CityRoadDetails />
+            {carVisible && (
+              <g className={`city-car city-car-${gameState.settings.cityId}`} onAnimationEnd={handleCarAnimationEnd} aria-hidden="true">
+                <rect x="-50" y="-8" width="42" height="18" rx="6" fill="#2563eb" stroke="var(--color-surface)" strokeWidth="2" />
+                <rect x="-40" y="-5" width="18" height="12" rx="3" fill="#bfdbfe" />
+                <circle cx="-40" cy="11" r="3" fill="#111827" /><circle cx="-18" cy="11" r="3" fill="#111827" />
+              </g>
+            )}
             <IsometricCityLandmark cityId={gameState.settings.cityId} />
 
             {[...offers]
