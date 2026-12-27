@@ -301,20 +301,18 @@ const CityTraffic: React.FC = () => {
   };
 
   return (
-    <g aria-hidden="true">
+    <g aria-hidden="true" className="city-decoration">
       {renderSignal(5.68, 3.85, activeLight, 'main-signal')}
       {renderSignal(3.85, 5.68, crossLight, 'cross-signal')}
       <g transform={`translate(${carPosition.x} ${carPosition.y})`}>
         <g transform={`rotate(${angle})`}>
-          <ellipse cx="0" cy="5" rx="25" ry="8" fill="#0f172a" fillOpacity="0.28" />
-          <path d="M -24 -4 Q -22 -9 -15 -9 L 13 -9 Q 20 -8 23 -3 L 25 4 Q 24 7 20 7 L -20 7 Q -25 6 -25 2 Z" fill="#1666b4" stroke="#0f172a" strokeWidth="1.5" />
-          <path d="M -12 -8 Q -8 -15 0 -15 L 10 -14 Q 15 -12 17 -7 L 14 -5 L -12 -5 Z" fill="#1d4f86" stroke="#0f172a" strokeWidth="1.2" />
-          <path d="M -8 -12 L -1 -13 L -1 -6 L -13 -6 Z M 2 -13 L 9 -12 Q 12 -11 14 -7 L 2 -6 Z" fill="#bae6fd" stroke="#334155" strokeWidth="0.8" />
-          <path d="M -18 -7 L -14 -6 L -15 -3 L -21 -3 Z" fill="#f8fafc" />
-          <path d="M 18 -5 L 22 -3 L 21 0 L 18 -1 Z" fill="#fca5a5" />
-          <circle cx="-15" cy="6" r="4" fill="#111827" /><circle cx="15" cy="6" r="4" fill="#111827" />
-          <circle cx="-15" cy="6" r="1.6" fill="#94a3b8" /><circle cx="15" cy="6" r="1.6" fill="#94a3b8" />
-          <path d="M -8 7 L 10 7" stroke="#60a5fa" strokeWidth="1" />
+          <ellipse cx="0" cy="6" rx="24" ry="5" fill="#0f172a" fillOpacity="0.16" />
+          <path d="M -24 0 L -21 -5 L -12 -6 L -5 -12 L 9 -12 L 17 -6 L 22 -4 L 24 4 L 19 6 L -21 6 Z" fill="#2879bd" stroke="#24689f" strokeWidth="0.8" />
+          <path d="M -10 -6 L -4 -10 L 1 -10 L 1 -6 Z M 3 -10 L 8 -10 L 14 -6 L 3 -6 Z" fill="#b8dfef" />
+          <path d="M -22 -3 L -18 -4 L -19 -1 L -23 0 Z" fill="#fff4c4" />
+          <path d="M 19 -3 L 22 -2 L 23 1 L 20 0 Z" fill="#f87171" />
+          <circle cx="-15" cy="5" r="3" fill="#334155" /><circle cx="15" cy="5" r="3" fill="#334155" />
+          <path d="M -9 2 L 10 2" stroke="#70b4e6" strokeWidth="1" />
         </g>
       </g>
     </g>
@@ -780,9 +778,11 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
               stroke="#f8fafc" strokeOpacity={0.72} strokeWidth={1.2} strokeDasharray="9 12"
             />
 
-            <CityRoadDetails />
-            <CityTraffic />
-            <IsometricCityLandmark cityId={gameState.settings.cityId} />
+            <g className="city-decoration">
+              <CityRoadDetails />
+              <CityTraffic />
+              <IsometricCityLandmark cityId={gameState.settings.cityId} />
+            </g>
 
             {[...offers]
               .map((offer, idx) => ({ offer, lot: FIRM_LOTS[idx % FIRM_LOTS.length] }))
@@ -895,14 +895,14 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
                 }}
                 aria-label={`${offer.firm.name}, ${isBankrupt ? t.game_map_bankrupt : formatUzs(offer.effectivePrice, lang)}`}
                 style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                className={`absolute -translate-x-1/2 -translate-y-1/4 min-h-[44px] w-[124px] rounded-xl border px-2 py-1 text-left shadow-md backdrop-blur-sm transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+                className={`firm-map-card absolute -translate-x-1/2 -translate-y-1/4 min-h-[44px] w-[124px] rounded-lg border px-1.5 py-1 text-left shadow-sm backdrop-blur-sm transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
                   isSelected
-                    ? 'z-20 border-accent bg-surface ring-2 ring-accent/40'
+                    ? 'z-20 border-accent ring-2 ring-accent/40'
                     : offer.isOwn
-                      ? 'z-10 border-accent bg-surface/95'
+                      ? 'z-10 border-accent'
                       : isBankrupt
-                        ? 'z-10 border-danger/50 bg-surface/85 opacity-80'
-                        : 'z-10 border-border bg-surface/95 hover:border-accent'
+                        ? 'z-10 border-danger/50'
+                        : 'z-10 border-border hover:border-accent'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
