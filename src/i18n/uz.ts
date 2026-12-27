@@ -60,22 +60,33 @@ export const uz: TranslationDict = {
   tut_tab_guide: "Qo'llanma (4 karta)",
   tut_tab_exam: 'Imtihon',
 
-  tut_card1_title: "1. Zarar ko'rmaslik uchun qancha sotish kerak?",
-  tut_card1_gist: "Nonvoyxona savdo bo'lmasa ham ijara va maoshlarni to'laydi. Har bir non uchun un kerak. Un uchun to'lagandan keyin qolgan pul ijarani qoplaydi.",
-  tut_card1_formula: "Miqdor = ijara va maoshlar / (sotish narxi − bir non uchun un). 3 000 000 / (6 000 − 3 000) = 1 000 non.",
-  tut_card1_mistake: "Tushumni xarajatlardan keyin qoladigan foyda bilan adashtirish.",
-  tut_card2_title: "2. Narx oshsa nima bo'ladi?",
-  tut_card2_gist: "Yaqinda ko'p nonvoyxona bo'lsa, xaridor qo'shniga o'tishi mumkin. Tanlov kam bo'lsa, xarid davom etishi mumkin.",
-  tut_card2_formula: "Tushum = narx × sotilgan miqdor. Narx 10% oshib, savdo 20% kamaydi: 1,1 × 0,8 = 0,88. Tushum 12% kamaydi.",
-  tut_card2_mistake: "Yuqori narx har doim ko'proq pul keltiradi deb o'ylash.",
-  tut_card3_title: "3. Pul nega qadrsizlanadi va foizsiz qanday o'sish mumkin?",
-  tut_card3_gist: "Kecha 100 000 so'mga 20 ta non, bugun 16 ta non oldik. Bu inflyatsiya ta'siri. Nonvoyxona savdo foydasini yana ishga tikib o'sishi mumkin.",
-  tut_card3_formula: "Bir non narxi = pul / miqdor. 100 000 / 16 = 6 250 so'm.",
-  tut_card3_mistake: "Pul ko'payishini xarid qobiliyati oshishi bilan adashtirish. O'yinda riba yo'q. Murakkab foiz Qumdonda faqat o'qish uchun berilgan.",
-  tut_card4_title: "4. Islom banki qanday ishlaydi?",
-  tut_card4_gist: "Murobaha — bank unni sotib olib, sizga oldindan ma'lum ustama bilan sotadi. Kechiksa ham qarz oshmaydi.\nMudoraba — sof foyda 70/30 kabi bo'linadi. Pul zararini investor ko'taradi.\nQarzi hasan — 5 000 000 so'm oldingiz va shuncha qaytardingiz.",
-  tut_card4_formula: "Investor ulushi = sof foyda × ulush. 1 000 000 × 30% = 300 000 so'm.",
-  tut_card4_mistake: "Murobaha ustamasini qarzga qo'shilib boradigan foiz deb o'ylash.",
+  tut_card1_title: '1. Zararsizlik nuqtasi va xarajatlar', // TODO: проверить носителем
+  tut_card1_gist:
+    "Doimiy xarajatlar (FC - ijara va maoshlar) har qanday ishlab chiqarishda to'lanadi. O'zgaruvchan xarajatlar (AVC - xomashyo) har bir birlik bilan ortadi. Narx AVC dan yuqori bo'lsa, har bir sotilgan birlik ijarani qoplashga hissa qo'shadi.",
+  tut_card1_formula: 'Q* = FC / (P - AVC), bu yerda Q* - minimal zararsiz hajm.',
+  tut_card1_mistake:
+    "Keng tarqalgan xato: tushumni foyda bilan adashtirish. 20 mln so'm tushum 22 mln xarajatda zarar demakdir.",
+
+  tut_card2_title: "2. Talab elastikligi («Narxni o'zgartirsam nima bo'ladi?»)", // TODO: проверить носителем
+  tut_card2_gist:
+    "Elastiklik narx 1% ga oshganda savdo hajmi necha foizga o'zgarishini ko'rsatadi. Agar |E| > 1 bo'lsa (masalan, Buxoroda), narxni oshirish tushumni kamaytiradi.",
+  tut_card2_formula: "E = (%ΔQ) / (%ΔP). Lerner qoidasiga ko'ra, |E| qancha past bo'lsa, ustama shuncha yuqori bo'lishi mumkin.",
+  tut_card2_mistake:
+    "Keng tarqalgan xato: narxni oshirish har doim foydani ko'paytiradi deb o'ylash.",
+
+  tut_card3_title: "3. Inflyatsiya, o'sish va klassik hisob-kitob tahlili", // TODO: проверить носителем
+  tut_card3_gist:
+    "Inflyatsiya naqd pulning real xarid qobiliyatini pasaytiradi. Biznesning haqiqiy o'sishi savdo foydasini qayta investitsiya qilish orqali bo'ladi (Bozorda ribosiz).",
+  tut_card3_formula: 'Real qiymat = Nominal / Narxlar indeksi.',
+  tut_card3_mistake:
+    "Muhim: Bozor iqtisodiyotida ribo (qarzga foizli o'sish) to'liq taqiqlangan. Klassik formula Qumdon ichida faqat imtihon bloki uchun keltirilgan.",
+
+  tut_card4_title: '4. Bozorda islomiy moliya', // TODO: проверить носителем
+  tut_card4_gist:
+    "Murobaha - bank xomashyoni yetkazib beruvchidan sotib olib, sizga so'mdagi aniq ustama bilan sotadi. Mudoraba - sof foydani bo'lishish (70/30). Musharaka - aktivlarni birlashtirish. Ijara, Salam, Rahn va Qarzi hasan - real aktivlarga asoslangan halol vositalar.",
+  tut_card4_formula: "Mudorabada investor ulushi = Sof foyda x Ulush (zararni investor ko'taradi).",
+  tut_card4_mistake:
+    "Xato: Murobaha ustamasini yashirin qarz foizi deb o'ylash. Murobahada bank tovarni haqiqatan sotib oladi va kechikishda qarz o'smaydi.",
 
   tut_exam_title: "Bozor iqtisodiyoti bo'yicha mini-imtihon",
   tut_exam_q_label: 'Savol',
