@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CITIES } from '../../data/cities';
 import { getSeasonalMultiplier } from '../../engine/demand';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
@@ -30,12 +30,22 @@ const ISO_OY = 86;
 const ISO_X = 40;
 const ISO_Y = 20;
 
-function isoPt(gx: number, gy: number, gz = 0): { x: number; y: number } {
-  return {
-    x: ISO_OX + (gx - gy) * ISO_X,
-    y: ISO_OY + (gx + gy) * ISO_Y - gz
+function createProjection(angle: number) {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const scale = 1 / (Math.abs(cos) + Math.abs(sin));
+  const isoPt = (gx: number, gy: number, gz = 0) => {
+    const x = (gx - 5) * cos - (gy - 5) * sin + 5;
+    const y = (gx - 5) * sin + (gy - 5) * cos + 5;
+    return { x: ISO_OX + (x - y) * ISO_X * scale, y: ISO_OY + 10 * ISO_Y + (x + y - 10) * ISO_Y * scale - gz };
   };
+  const isoTile = (gx: number, gy: number, w: number, d: number, gz = 0) => pts([
+    isoPt(gx, gy, gz), isoPt(gx + w, gy, gz),
+    isoPt(gx + w, gy + d, gz), isoPt(gx, gy + d, gz)
+  ]);
+  return { isoPt, isoTile };
 }
+
+const ProjectionContext = createContext(createProjection(0));
 
 function pts(points: Array<{ x: number; y: number }>): string {
   return points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -49,15 +59,6 @@ function quadPoint(
   const bottom = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
   const top = { x: d.x + (c.x - d.x) * u, y: d.y + (c.y - d.y) * u };
   return { x: bottom.x + (top.x - bottom.x) * v, y: bottom.y + (top.y - bottom.y) * v };
-}
-
-function isoTile(gx: number, gy: number, w: number, d: number, gz = 0): string {
-  return pts([
-    isoPt(gx, gy, gz),
-    isoPt(gx + w, gy, gz),
-    isoPt(gx + w, gy + d, gz),
-    isoPt(gx, gy + d, gz)
-  ]);
 }
 
 interface IsoBoxProps {
@@ -87,34 +88,40 @@ const IsoBox: React.FC<IsoBoxProps> = ({
   stroke = 'var(--color-border)',
   opacity = 1
 }) => {
-  const p01 = isoPt(gx, gy + d, gz);
-  const p11 = isoPt(gx + w, gy + d, gz);
-  const p10 = isoPt(gx + w, gy, gz);
-
+  const { isoPt } = useContext(ProjectionContext);
   const t00 = isoPt(gx, gy, gz + h);
   const t10 = isoPt(gx + w, gy, gz + h);
   const t11 = isoPt(gx + w, gy + d, gz + h);
   const t01 = isoPt(gx, gy + d, gz + h);
-  const leftWindow = (u: number, v: number) => pts([
-    quadPoint(p01, p11, t11, t01, u, v), quadPoint(p01, p11, t11, t01, u + 0.14, v),
-    quadPoint(p01, p11, t11, t01, u + 0.14, v + 0.2), quadPoint(p01, p11, t11, t01, u, v + 0.2)
+  const corners = [[gx, gy], [gx + w, gy], [gx + w, gy + d], [gx, gy + d]];
+  const faces = corners.map(([x, y], i) => {
+    const [nx, ny] = corners[(i + 1) % 4];
+    const mid = isoPt((x + nx) / 2, (y + ny) / 2, gz);
+    return { a: isoPt(x, y, gz), b: isoPt(nx, ny, gz),
+      c: isoPt(nx, ny, gz + h), d: isoPt(x, y, gz + h), mid };
+  }).sort((a, b) => b.mid.y - a.mid.y).slice(0, 2).sort((a, b) => a.mid.x - b.mid.x);
+  const [left, right] = faces;
+  if (!left || !right) return null;
+  const windowOn = (face: typeof left, u: number, v: number) => pts([
+    quadPoint(face.a, face.b, face.c, face.d, u, v),
+    quadPoint(face.a, face.b, face.c, face.d, u + 0.14, v),
+    quadPoint(face.a, face.b, face.c, face.d, u + 0.14, v + 0.2),
+    quadPoint(face.a, face.b, face.c, face.d, u, v + 0.2)
   ]);
-  const rightWindow = (u: number, v: number) => pts([
-    quadPoint(p11, p10, t10, t11, u, v), quadPoint(p11, p10, t10, t11, u + 0.14, v),
-    quadPoint(p11, p10, t10, t11, u + 0.14, v + 0.2), quadPoint(p11, p10, t10, t11, u, v + 0.2)
-  ]);
+  const leftWindow = (u: number, v: number) => windowOn(left, u, v);
+  const rightWindow = (u: number, v: number) => windowOn(right, u, v);
 
   return (
     <g opacity={opacity} filter="url(#city-building-shadow)">
-      <polygon points={pts([p01, p11, t11, t01])} fill={leftFill} stroke={stroke} strokeWidth={1.1} />
-      <polygon points={pts([p11, p10, t10, t11])} fill={rightFill} stroke={stroke} strokeWidth={1.1} />
+      <polygon points={pts([left.a, left.b, left.c, left.d])} fill={leftFill} stroke={stroke} strokeWidth={1.1} />
+      <polygon points={pts([right.a, right.b, right.c, right.d])} fill={rightFill} stroke={stroke} strokeWidth={1.1} />
       <polygon points={pts([t00, t10, t11, t01])} fill={topFill} stroke={stroke} strokeWidth={1.1} />
-      <polyline points={pts([t01, t11, t10])} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={2.2} />
+      <polyline points={pts([left.d, left.c, right.c])} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={2.2} />
       {[0.28, 0.62].map((u) => <polygon key={`lw-${u}`} className="city-window" points={leftWindow(u, 0.48)} fill="var(--color-warning)" fillOpacity={0.3} stroke="var(--color-warning)" strokeOpacity={0.55} strokeWidth={0.8} />)}
       {[0.26, 0.6].map((u) => <polygon key={`rw-${u}`} className="city-window" points={rightWindow(u, 0.48)} fill="var(--color-warning)" fillOpacity={0.3} stroke="var(--color-warning)" strokeOpacity={0.55} strokeWidth={0.8} />)}
       <polygon points={pts([
-        quadPoint(p01, p11, t11, t01, 0.43, 0), quadPoint(p01, p11, t11, t01, 0.62, 0),
-        quadPoint(p01, p11, t11, t01, 0.62, 0.34), quadPoint(p01, p11, t11, t01, 0.43, 0.34)
+        quadPoint(left.a, left.b, left.c, left.d, 0.43, 0), quadPoint(left.a, left.b, left.c, left.d, 0.62, 0),
+        quadPoint(left.a, left.b, left.c, left.d, 0.62, 0.34), quadPoint(left.a, left.b, left.c, left.d, 0.43, 0.34)
       ])} fill="rgba(15,23,42,0.42)" stroke="rgba(255,255,255,0.2)" strokeWidth={0.8} />
     </g>
   );
@@ -143,6 +150,7 @@ const IsoDome: React.FC<IsoDomeProps> = ({
   ribColor = 'rgba(255,255,255,0.28)',
   spireHeight = 14
 }) => {
+  const { isoPt } = useContext(ProjectionContext);
   const center = isoPt(cx, cy, gz);
   const domePath = `M ${center.x - rx} ${center.y} C ${center.x - rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y - height * 1.15}, ${center.x + rx} ${center.y}`;
   return (
@@ -196,6 +204,7 @@ const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: num
   gz = 0,
   scale = 1
 }) => {
+  const { isoPt } = useContext(ProjectionContext);
   const base = isoPt(gx, gy, gz);
   return (
     <g className="city-tree" style={{ animationDelay: `${((gx * 0.31 + gy * 0.17) % 2).toFixed(2)}s`, animationDuration: `${(3.5 + ((gx + gy) % 3) * 0.7).toFixed(1)}s` }}>
@@ -212,6 +221,7 @@ const IsoGardenTree: React.FC<{ gx: number; gy: number; gz?: number; scale?: num
 };
 
 const IsoBench: React.FC<{ gx: number; gy: number }> = ({ gx, gy }) => {
+  const { isoPt } = useContext(ProjectionContext);
   const p = isoPt(gx, gy, 0);
   return (
     <g transform={`translate(${p.x} ${p.y})`} aria-hidden="true">
@@ -224,7 +234,9 @@ const IsoBench: React.FC<{ gx: number; gy: number }> = ({ gx, gy }) => {
   );
 };
 
-const CityRoadDetails: React.FC = () => (
+const CityRoadDetails: React.FC = () => {
+  const { isoPt } = useContext(ProjectionContext);
+  return (
   <g aria-hidden="true">
     {[0, 1, 2, 3, 4, 5].map((i) => {
       const gy = 3.95 + i * 0.105;
@@ -241,7 +253,8 @@ const CityRoadDetails: React.FC = () => (
     <IsoBench gx={1.05} gy={5.95} />
     <IsoBench gx={6.3} gy={6.0} />
   </g>
-);
+  );
+};
 
 type SignalColor = 'red' | 'yellow' | 'green';
 
@@ -251,7 +264,44 @@ const signalBulbFill: Record<SignalColor, string> = {
   green: '#22c55e'
 };
 
+const CityCar: React.FC<{ gx: number; gy: number }> = ({ gx, gy }) => {
+  const { isoPt, isoTile } = useContext(ProjectionContext);
+  const prism = (x: number, y: number, w: number, d: number, z: number, h: number, inset: number, colors: string[], glass = false) => {
+    const base = [[x, y], [x + w, y], [x + w, y + d], [x, y + d]];
+    const top = [[x + inset, y + inset], [x + w - inset, y + inset], [x + w - inset, y + d - inset], [x + inset, y + d - inset]];
+    const faces = base.map(([a, b], i) => {
+      const j = (i + 1) % 4;
+      const points = [isoPt(a, b, z), isoPt(base[j][0], base[j][1], z),
+        isoPt(top[j][0], top[j][1], z + h), isoPt(top[i][0], top[i][1], z + h)];
+      return { points, depth: (points[0].y + points[1].y) / 2, i };
+    }).sort((a, b) => b.depth - a.depth).slice(0, 2);
+    return <>
+      {faces.map(({ points: p, i }, n) => <g key={i}>
+        <polygon points={pts(p)} fill={colors[n + 1]} />
+        {glass && <polygon points={pts([quadPoint(p[0], p[1], p[2], p[3], .12, .22),
+          quadPoint(p[0], p[1], p[2], p[3], .88, .22), quadPoint(p[0], p[1], p[2], p[3], .88, .82),
+          quadPoint(p[0], p[1], p[2], p[3], .12, .82)])} fill="#b8dfef" />}
+      </g>)}
+      <polygon points={pts(top.map(([a, b]) => isoPt(a, b, z + h)))} fill={colors[0]} />
+    </>;
+  };
+  return <g aria-hidden="true">
+    <polygon points={isoTile(gx - .23, gy - .53, .46, 1.06, 0)} fill="#0f172a" opacity=".2" />
+    {prism(gx - .2, gy - .5, .4, 1, 2, 5, 0, ['#4395d0', '#24689f', '#185783'])}
+    {prism(gx - .16, gy - .29, .32, .54, 7, 5, .055, ['#62a9d9', '#24689f', '#185783'], true)}
+    {[gx - .2, gx + .2].flatMap((x) => [gy - .32, gy + .32].map((y) => {
+      const p = isoPt(x, y, 3);
+      return <ellipse key={`${x}-${y}`} cx={p.x} cy={p.y} rx="2.8" ry="2" fill="#334155" />;
+    }))}
+    {[gy - .5, gy + .5].map((y, i) => {
+      const a = isoPt(gx - .16, y, 5), b = isoPt(gx + .16, y, 5);
+      return <line key={y} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i ? '#fff2b8' : '#ef7777'} strokeWidth="1.8" />;
+    })}
+  </g>;
+};
+
 const CityTraffic: React.FC = () => {
+  const { isoPt } = useContext(ProjectionContext);
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -263,20 +313,8 @@ const CityTraffic: React.FC = () => {
   const cycle = elapsed % 12_000;
   const activeLight: SignalColor = cycle < 4_200 ? 'red' : cycle < 6_000 ? 'yellow' : 'green';
   const crossLight: SignalColor = activeLight === 'red' ? 'green' : activeLight === 'green' ? 'red' : 'yellow';
-  const start = isoPt(5, 0.5);
-  const stop = isoPt(5, 3.45);
-  const finish = isoPt(5, 9.5);
-  const travel = (from: { x: number; y: number }, to: { x: number; y: number }, amount: number) => ({
-    x: from.x + (to.x - from.x) * amount,
-    y: from.y + (to.y - from.y) * amount
-  });
-  const carPosition = cycle < 3_500
-    ? travel(start, stop, cycle / 3_500)
-    : cycle < 6_000
-      ? stop
-      : travel(stop, finish, (cycle - 6_000) / 6_000);
-  // The car's front is drawn at the negative local x end, opposite the travel vector.
-  const angle = Math.atan2(finish.y - start.y, finish.x - start.x) * 180 / Math.PI + 180;
+  const carY = cycle < 3_500 ? .5 + (3.45 - .5) * cycle / 3_500
+    : cycle < 6_000 ? 3.45 : 3.45 + (9.5 - 3.45) * (cycle - 6_000) / 6_000;
 
   const renderSignal = (gx: number, gy: number, light: SignalColor, id: string) => {
     const p = isoPt(gx, gy, 0);
@@ -304,26 +342,20 @@ const CityTraffic: React.FC = () => {
     <g aria-hidden="true" className="city-decoration">
       {renderSignal(5.68, 3.85, activeLight, 'main-signal')}
       {renderSignal(3.85, 5.68, crossLight, 'cross-signal')}
-      <g transform={`translate(${carPosition.x} ${carPosition.y})`}>
-        <g transform={`rotate(${angle})`}>
-          <ellipse cx="0" cy="6" rx="24" ry="5" fill="#0f172a" fillOpacity="0.16" />
-          <path d="M -24 0 L -21 -5 L -12 -6 L -5 -12 L 9 -12 L 17 -6 L 22 -4 L 24 4 L 19 6 L -21 6 Z" fill="#2879bd" stroke="#24689f" strokeWidth="0.8" />
-          <path d="M -10 -6 L -4 -10 L 1 -10 L 1 -6 Z M 3 -10 L 8 -10 L 14 -6 L 3 -6 Z" fill="#b8dfef" />
-          <path d="M -22 -3 L -18 -4 L -19 -1 L -23 0 Z" fill="#fff4c4" />
-          <path d="M 19 -3 L 22 -2 L 23 1 L 20 0 Z" fill="#f87171" />
-          <circle cx="-15" cy="5" r="3" fill="#334155" /><circle cx="15" cy="5" r="3" fill="#334155" />
-          <path d="M -9 2 L 10 2" stroke="#70b4e6" strokeWidth="1" />
-        </g>
-      </g>
+      <CityCar gx={5} gy={carY} />
     </g>
   );
 };
 
 const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
+  const { isoPt, isoTile } = useContext(ProjectionContext);
+  const origin = isoPt(5, 5);
+  const shifted = isoPt(3.5, 3.5);
+  const landmarkShift = `translate(${shifted.x - origin.x} ${shifted.y - origin.y})`;
   if (cityId === 'tashkent') {
     return (
       <g>
-        <g transform="translate(0 -60)">
+        <g transform={landmarkShift}>
           <polygon points={isoTile(4.25, 4.25, 1.5, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.3} />
           <IsoBox gx={4.3} gy={4.3} w={1.4} d={1.4} h={16} topFill="#14b8a6" leftFill="#0f766e" rightFill="#115e59" />
           <IsoDome cx={5.0} cy={5.0} gz={16} rx={36} ry={17} height={36} fill="#0d9488" />
@@ -342,7 +374,7 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
   if (cityId === 'samarkand') {
     return (
       <g>
-        <g transform="translate(0 -60)">
+        <g transform={landmarkShift}>
           <polygon points={isoTile(4.25, 4.25, 1.5, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth={1.4} />
           <IsoBox gx={4.35} gy={4.0} w={1.3} d={0.9} h={28} topFill="#e2c799" leftFill="#c8a56f" rightFill="#a78450" />
           <IsoBox gx={4.7} gy={4.82} w={0.6} d={0.14} h={34} topFill="#2dd4bf" leftFill="#0d9488" rightFill="#0f766e" />
@@ -362,7 +394,7 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
   if (cityId === 'bukhara') {
     return (
       <g>
-        <g transform="translate(0 -60)">
+        <g transform={landmarkShift}>
           <polygon points={isoTile(4.35, 5.0, 1.3, 0.7, 0)} fill="#0ea5e9" fillOpacity={0.62} stroke="var(--color-border)" strokeWidth={1.5} />
           <IsoBox gx={4.2} gy={3.95} w={1.6} d={1.0} h={16} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
           <IsoDome cx={4.65} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#d97706" />
@@ -380,7 +412,7 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
 
   return (
     <g>
-      <g transform="translate(0 -60)">
+      <g transform={landmarkShift}>
         <polygon points={isoTile(4.1, 4.35, 1.8, 1.5, 0)} fill="var(--color-surface)" stroke="var(--color-success)" strokeWidth={1.3} />
         <IsoBox gx={4.35} gy={4.5} w={1.3} d={1.1} h={20} topFill="#34d399" leftFill="#059669" rightFill="#047857" />
         <IsoDome cx={5.0} cy={5.05} gz={20} rx={24} ry={11} height={22} fill="#0d9488" />
@@ -419,6 +451,11 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const previousReport = gameState.reports[gameState.reports.length - 2];
 
   const [zoom, setZoom] = useState<number>(1);
+  const [rotation, setRotation] = useState(0);
+  const [rotateMode, setRotateMode] = useState(false);
+  const rotationDrag = useRef<{ x: number; angle: number; moved: boolean } | null>(null);
+  const projection = useMemo(() => createProjection(rotation), [rotation]);
+  const { isoPt, isoTile } = projection;
   const [selectedMapFirmId, setSelectedMapFirmId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
@@ -441,13 +478,15 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const handleZoomOut = () => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))));
   const handleZoomReset = () => {
     setZoom(1);
+    setRotation(0);
+    setRotateMode(false);
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
     }
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!scrollRef.current) return;
+    if (!scrollRef.current || rotateMode) return;
     dragRef.current = {
       active: true,
       moved: false,
@@ -474,6 +513,24 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const handleMouseUp = () => {
     dragRef.current.active = false;
   };
+
+  const startRotation = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!rotateMode) return;
+    dragRef.current.moved = false;
+    rotationDrag.current = { x: e.clientX, angle: rotation, moved: false };
+  };
+  const moveRotation = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = rotationDrag.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 4) drag.moved = true;
+    if (drag.moved) {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
+      dragRef.current.moved = true;
+      setRotation(drag.angle + dx * Math.PI / 300);
+    }
+  };
+  const endRotation = () => { rotationDrag.current = null; };
 
   const selectedOffer = offers.find((o) => o.firm.id === selectedMapFirmId) ?? null;
 
@@ -638,6 +695,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
   const canvasPxHeight = Math.round((canvasPxWidth * SVG_H) / SVG_W);
 
   return (
+    <ProjectionContext.Provider value={projection}>
     <div className="space-y-3">
       {/* Situation strip */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surfaceAlt p-3 text-xs">
@@ -664,6 +722,10 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surfaceAlt px-3 py-2">
         <span className="text-[11px] text-textSecondary">{t.game_map_pan_hint}</span>
         <div className="flex items-center gap-1.5">
+          <button type="button" aria-pressed={rotateMode} onClick={() => setRotateMode(v => !v)}
+            className={`touch-target px-3 rounded-lg border text-xs font-semibold ${rotateMode ? 'bg-accent text-accentText border-accent' : 'bg-surface border-border'}`}>
+            {lang === 'ru' ? 'Повернуть' : "Burish"}
+          </button>
           <button
             type="button"
             onClick={handleZoomOut}
@@ -699,9 +761,15 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
+        onPointerDown={startRotation}
+        onPointerMove={moveRotation}
+        onPointerUp={endRotation}
+        onPointerCancel={endRotation}
+        onPointerLeave={endRotation}
         className="w-full max-w-full overflow-auto rounded-2xl border border-border bg-surfaceAlt select-none cursor-grab active:cursor-grabbing"
-        style={{ maxHeight: '460px' }}
+        style={{ maxHeight: '460px', touchAction: rotateMode ? 'none' : 'auto' }}
       >
+        {rotateMode && <p className="px-3 py-1 text-xs text-textSecondary">{lang === 'ru' ? 'Тяните карту влево или вправо для поворота' : "Burish uchun xaritani chapga yoki o'ngga torting"}</p>}
         <div
           className="relative mx-auto"
           style={{
@@ -731,26 +799,13 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
               stroke="var(--color-border)"
               strokeWidth={1.6}
             />
-            <polygon
-              points={pts([
-                isoPt(0, 10, 0),
-                isoPt(10, 10, 0),
-                isoPt(10, 10, -14),
-                isoPt(0, 10, -14)
-              ])}
-              fill="var(--color-border)"
-              fillOpacity={0.45}
-            />
-            <polygon
-              points={pts([
-                isoPt(10, 10, 0),
-                isoPt(10, 0, 0),
-                isoPt(10, 0, -14),
-                isoPt(10, 10, -14)
-              ])}
-              fill="var(--color-border)"
-              fillOpacity={0.68}
-            />
+            {([[0, 0], [10, 0], [10, 10], [0, 10]] as const).map(([x, y], i, corners) => {
+              const [nx, ny] = corners[(i + 1) % 4];
+              return { i, x, y, nx, ny, depth: isoPt((x + nx) / 2, (y + ny) / 2).y };
+            }).sort((a, b) => b.depth - a.depth).slice(0, 2).map(({ i, x, y, nx, ny }, index) => (
+              <polygon key={i} points={pts([isoPt(x, y), isoPt(nx, ny), isoPt(nx, ny, -14), isoPt(x, y, -14)])}
+                fill="var(--color-border)" fillOpacity={index === 0 ? 0.68 : 0.45} />
+            ))}
 
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => {
               const a1 = isoPt(step, 0);
@@ -786,7 +841,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
 
             {[...offers]
               .map((offer, idx) => ({ offer, lot: FIRM_LOTS[idx % FIRM_LOTS.length] }))
-              .sort((a, b) => a.lot.gx + a.lot.gy - (b.lot.gx + b.lot.gy))
+              .sort((a, b) => isoPt(a.lot.gx + .48, a.lot.gy + .48).y - isoPt(b.lot.gx + .48, b.lot.gy + .48).y)
               .map(({ offer, lot }) => {
                 const isBankrupt = offer.firm.status === 'bankrupt';
                 const isSelected = selectedMapFirmId === offer.firm.id;
@@ -1058,5 +1113,6 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
         )}
       </section>
     </div>
+    </ProjectionContext.Provider>
   );
 };
