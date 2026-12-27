@@ -285,14 +285,26 @@ const CityCar: React.FC<{ gx: number; gy: number }> = ({ gx, gy }) => {
       <polygon points={pts(top.map(([a, b]) => isoPt(a, b, z + h)))} fill={colors[0]} />
     </>;
   };
+  // The projection rotates with the map. Paint the far wheels before the body
+  // and the near wheels on their visible side, in the wheel plane.
+  const nearSide = isoPt(gx + .2, gy).y >= isoPt(gx - .2, gy).y ? 1 : -1;
+  const renderWheels = (side: number) => [gy - .32, gy + .32].map((y) => {
+    const x = gx + side * .202;
+    const disk = (radius: number) => pts(Array.from({ length: 20 }, (_, i) => {
+      const angle = i * Math.PI * 2 / 20;
+      return isoPt(x, y + .06 * radius * Math.cos(angle), 2.9 + 2.3 * radius * Math.sin(angle));
+    }));
+    return <g key={y}>
+      <polygon points={disk(1)} fill="#263442" />
+      <polygon points={disk(.43)} fill="#94a3b8" />
+    </g>;
+  });
   return <g aria-hidden="true">
     <polygon points={isoTile(gx - .23, gy - .53, .46, 1.06, 0)} fill="#0f172a" opacity=".2" />
+    {renderWheels(-nearSide)}
     {prism(gx - .2, gy - .5, .4, 1, 2, 5, 0, ['#4395d0', '#24689f', '#185783'])}
     {prism(gx - .16, gy - .29, .32, .54, 7, 5, .055, ['#62a9d9', '#24689f', '#185783'], true)}
-    {[gx - .2, gx + .2].flatMap((x) => [gy - .32, gy + .32].map((y) => {
-      const p = isoPt(x, y, 3);
-      return <ellipse key={`${x}-${y}`} cx={p.x} cy={p.y} rx="2.8" ry="2" fill="#334155" />;
-    }))}
+    {renderWheels(nearSide)}
     {[gy - .5, gy + .5].map((y, i) => {
       const a = isoPt(gx - .16, y, 5), b = isoPt(gx + .16, y, 5);
       return <line key={y} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={i ? '#fff2b8' : '#ef7777'} strokeWidth="1.8" />;
