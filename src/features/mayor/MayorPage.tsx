@@ -1,3 +1,4 @@
+import { SectionGuide } from '../../components/SectionGuide';
 import React, { useEffect, useState } from 'react';
 import { NumberInput } from '../../components/NumberInput';
 import { IconScale } from '../../components/Icons';
@@ -18,6 +19,7 @@ export const MayorPage: React.FC = () => {
 
   const policy = gameState?.policy ?? createDefaultPolicy('neoclassic');
   const me = gameState?.players.find((p) => p.id === localPlayerId);
+  const onlineMode = useAppStore((s) => s.onlineMode);
   const isMayor = Boolean(gameState && me && gameState.currentMayorPlayerId === me.id);
 
   const [taxPct, setTaxPct] = useState(Math.round(policy.profitTaxRate * 100));
@@ -58,10 +60,11 @@ export const MayorPage: React.FC = () => {
           <span>{t.mayor_title}</span>
         </h1>
         <p className="text-xs sm:text-sm text-textSecondary">{t.mayor_stage2_notice}</p>
+        {onlineMode && isMayor && <SectionGuide section="mayor" exclude={election?.status === 'voting' ? [] : ['mayor-election']} />}
       </div>
 
       {election && (
-        <div className="bg-surface border border-accent rounded-2xl p-5 space-y-3">
+        <div data-game-guide="mayor-election" className="bg-surface border border-accent rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-base text-accent">{t.mayor_elections_title}</h2>
             <span className="text-xs text-textSecondary">{t.common_round} {election.round}</span>
@@ -109,7 +112,7 @@ export const MayorPage: React.FC = () => {
       )}
 
       <div className="bg-surface border border-border rounded-2xl p-5 space-y-3">
-        <h2 className="font-bold text-sm">{t.mayor_current_policy}</h2>
+        <h2 data-game-guide="mayor-policy" className="font-bold text-sm">{t.mayor_current_policy}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           <div className="p-3 rounded-xl bg-surfaceAlt border border-border flex justify-between">
             <span className="text-textSecondary">{t.lobby_ruler_preset}</span>
@@ -139,7 +142,7 @@ export const MayorPage: React.FC = () => {
       </div>
 
       <div className="bg-surface border border-border rounded-2xl p-5 space-y-3">
-        <h2 className="font-bold text-sm">{t.mayor_cabinet_title}</h2>
+        <h2 data-game-guide="mayor-controls" className="font-bold text-sm">{t.mayor_cabinet_title}</h2>
         {!isMayor ? (
           <p className="text-xs text-textSecondary">{t.mayor_no_authority}</p>
         ) : (
@@ -197,7 +200,7 @@ export const MayorPage: React.FC = () => {
                 });
                 setSavedNotice(true);
               }}
-              className="w-full touch-target px-4 py-2.5 rounded-xl bg-accent text-accentText font-bold text-sm"
+              data-game-guide="mayor-apply" className="w-full touch-target px-4 py-2.5 rounded-xl bg-accent text-accentText font-bold text-sm"
             >
               {t.mayor_apply_next_round}
             </button>

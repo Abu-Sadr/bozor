@@ -1,3 +1,4 @@
+import { SectionGuide } from '../../components/SectionGuide';
 import React, { useMemo, useState } from 'react';
 import { NumberInput } from '../../components/NumberInput';
 import { IconCoins, IconShieldCheck } from '../../components/Icons';
@@ -73,6 +74,7 @@ export const IslamicBankPage: React.FC = () => {
             <span>{t.bank_title}</span>
           </h1>
           <p className="text-xs sm:text-sm text-textSecondary">{t.bank_subtitle}</p>
+          <div className="mt-2"><SectionGuide section="bank" /></div>
         </div>
         {gameState && (
           <div className="text-xs bg-surfaceAlt border border-border rounded-xl px-3 py-2">
@@ -110,7 +112,7 @@ export const IslamicBankPage: React.FC = () => {
           ] as const
         ).map((item) => (
           <button
-            key={item.id}
+            key={item.id} data-game-guide={`bank-${item.id}`}
             type="button"
             onClick={() => setTab(item.id)}
             className={`touch-target px-2.5 py-2 rounded-xl border text-xs font-semibold ${

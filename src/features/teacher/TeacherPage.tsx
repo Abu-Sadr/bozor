@@ -1,3 +1,4 @@
+import { SectionGuide } from '../../components/SectionGuide';
 import React, { useEffect, useState } from 'react';
 import { IconChartBar, IconShieldCheck } from '../../components/Icons';
 import { exportRoomReportsToCsv } from '../../engine/accounting';
@@ -142,12 +143,13 @@ export const TeacherPage: React.FC = () => {
             <span>{t.teach_title}</span>
           </h1>
           <p className="text-xs sm:text-sm text-textSecondary">{t.teach_subtitle}</p>
+          <div className="mt-2"><SectionGuide section="teacher" /></div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={!isHost}
-            onClick={handleTogglePause}
+            data-game-guide="teacher-pause" onClick={handleTogglePause}
             className={`touch-target px-4 py-2 rounded-xl border text-xs font-bold disabled:opacity-40 ${
               gameState.isPaused
                 ? 'border-warning bg-surfaceAlt text-warning'
@@ -159,7 +161,7 @@ export const TeacherPage: React.FC = () => {
           <button
             type="button"
             disabled={!isHost || gameState.reports.length === 0}
-            onClick={handleDownloadCsv}
+            data-game-guide="teacher-csv" onClick={handleDownloadCsv}
             className="touch-target px-4 py-2 rounded-xl bg-accent text-accentText text-xs font-bold disabled:opacity-40"
           >
             {t.teach_csv_btn}
@@ -169,7 +171,7 @@ export const TeacherPage: React.FC = () => {
 
       {/* Shock Control */}
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-3">
-        <h2 className="font-bold text-sm">{t.teach_shock_title}</h2>
+        <h2 data-game-guide="teacher-shock" className="font-bold text-sm">{t.teach_shock_title}</h2>
         <div className="flex flex-col sm:flex-row gap-2">
           <select
             disabled={!isHost}
@@ -212,7 +214,7 @@ export const TeacherPage: React.FC = () => {
 
       {/* Summary Table */}
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-3 overflow-x-auto">
-        <h2 className="font-bold text-sm">{t.teach_summary_title}</h2>
+        <h2 data-game-guide="teacher-summary" className="font-bold text-sm">{t.teach_summary_title}</h2>
         <table className="w-full text-left border-collapse text-xs min-w-[560px]">
           <thead>
             <tr className="border-b border-border text-textSecondary">

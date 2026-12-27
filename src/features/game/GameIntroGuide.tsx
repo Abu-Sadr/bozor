@@ -10,12 +10,15 @@ interface GameIntroGuideProps {
   live: boolean;
   onStepChange: (step: number) => void;
   onClose: () => void;
+  steps?: readonly { target: string; title: string; detail: string }[];
 }
 
-export const GameIntroGuide: React.FC<GameIntroGuideProps> = ({ step, live, onStepChange, onClose }) => {
+export const GameIntroGuide: React.FC<GameIntroGuideProps> = ({ step, live, onStepChange, onClose, steps }) => {
   const { lang } = useTranslation();
   const uz = lang === 'uz';
-  const target = GAME_GUIDE_TARGETS[step] ?? 'round';
+  const gameTarget = GAME_GUIDE_TARGETS[step] ?? 'round';
+  const target = steps?.[step]?.target ?? gameTarget;
+  const stepCount = steps?.length ?? GAME_GUIDE_TARGETS.length;
   const [bounds, setBounds] = useState<Bounds | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [calloutHeight, setCalloutHeight] = useState(230);
@@ -199,7 +202,9 @@ export const GameIntroGuide: React.FC<GameIntroGuideProps> = ({ step, live, onSt
     : (viewport.height - calloutHeight - 72) / 2 + 36;
   const top = Math.max(12, Math.min(proposedTop, viewport.height - calloutHeight - 12));
   const arrowX = Math.max(18, Math.min(width - 18, center - left));
-  const [heading, detail] = copy.steps[target];
+  const [heading, detail] = steps?.[step]
+    ? [steps[step].title, steps[step].detail]
+    : copy.steps[gameTarget];
 
   return createPortal(
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={copy.title} className="fixed inset-0 z-[100]">
@@ -215,7 +220,7 @@ export const GameIntroGuide: React.FC<GameIntroGuideProps> = ({ step, live, onSt
             : { bottom: -11, clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }) }} />
         <div className="max-h-[min(50dvh,380px)] overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-accent">{copy.title} · {step + 1}/{GAME_GUIDE_TARGETS.length}</span>
+            <span className="text-xs font-bold text-accent">{copy.title} · {step + 1}/{stepCount}</span>
             <button ref={closeRef} type="button" onClick={onClose} className="touch-target rounded-lg px-2 text-xs text-textSecondary">{copy.skip}</button>
           </div>
           <div aria-live="polite">
@@ -224,8 +229,8 @@ export const GameIntroGuide: React.FC<GameIntroGuideProps> = ({ step, live, onSt
           </div>
           <div className="mt-3 flex justify-between gap-2">
             <button type="button" disabled={step === 0} onClick={() => onStepChange(step - 1)} className="touch-target rounded-xl border border-border px-3 text-sm disabled:opacity-40">{copy.back}</button>
-            <button type="button" onClick={() => step === GAME_GUIDE_TARGETS.length - 1 ? onClose() : onStepChange(step + 1)}
-              className="touch-target rounded-xl bg-accent px-4 text-sm font-semibold text-accentText">{step === GAME_GUIDE_TARGETS.length - 1 ? copy.done : copy.next}</button>
+            <button type="button" onClick={() => step === stepCount - 1 ? onClose() : onStepChange(step + 1)}
+              className="touch-target rounded-xl bg-accent px-4 text-sm font-semibold text-accentText">{step === stepCount - 1 ? copy.done : copy.next}</button>
           </div>
         </div>
       </div>
