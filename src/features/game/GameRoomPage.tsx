@@ -622,15 +622,20 @@ export const GameRoomPage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            void leaveRoom();
-          }}
-          className="touch-target inline-flex w-auto self-start rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-textSecondary"
-        >
-          {t.game_btn_leave_room}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              void leaveRoom();
+            }}
+            className="touch-target inline-flex w-auto self-start rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-textSecondary"
+          >
+            {t.game_btn_leave_room}
+          </button>
+          <button type="button" onClick={openGameGuide} className="touch-target rounded-xl border border-accent bg-accentSoft px-4 py-2 text-sm font-semibold text-accentSoftText hover:border-accentHover">
+            {lang === 'uz' ? "Qanday o‘ynash kerak" : 'Как играть'}
+          </button>
+        </div>
 
       </div>
 

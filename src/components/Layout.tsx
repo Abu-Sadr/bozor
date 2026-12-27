@@ -31,14 +31,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
   const [settingsOpen, setSettingsOpen] = useState(false);
   const guideOpen = useAppStore((s) => s.gameGuideOpen);
   const guideStep = useAppStore((s) => s.gameGuideStep);
-  const openGameGuide = useAppStore((s) => s.openGameGuide);
   const closeGameGuide = useAppStore((s) => s.closeGameGuide);
   const setGameGuideStep = useAppStore((s) => s.setGameGuideStep);
-  const openSettingsGuide = () => {
-    setSettingsOpen(false);
-    if (gameState) setRoute('game');
-    openGameGuide();
-  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -207,7 +201,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
             <div className="mb-3 flex justify-end">
               <button type="button" onClick={() => setSettingsOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border bg-surface px-4 text-sm font-semibold">{t.common_close}</button>
             </div>
-            <SettingsPage onOpenGuide={openSettingsGuide} />
+            <SettingsPage />
           </div>
         </div>
       )}

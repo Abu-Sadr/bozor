@@ -4,11 +4,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { playSfx } from '../../utils/sfx';
 
-interface SettingsPageProps {
-  onOpenGuide: () => void;
-}
-
-export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGuide }) => {
+export const SettingsPage: React.FC = () => {
   const { t, lang } = useTranslation();
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -94,14 +90,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGuide }) => {
           </button>
         </div>
 
-      </div>
-
-      <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
-        <h2 className="font-bold text-sm">{lang === 'uz' ? "O‘yin qo‘llanmasi" : 'Гид по игре'}</h2>
-        <p className="text-xs text-textSecondary">{lang === 'uz' ? "O‘yin tugmalari va bo‘limlarini yana ko‘rib chiqing." : 'Повторно изучите кнопки и разделы игры.'}</p>
-        <button type="button" onClick={onOpenGuide} className="touch-target rounded-xl border border-accent bg-accentSoft px-4 py-2 text-sm font-semibold text-accentSoftText hover:border-accentHover">
-          {lang === 'uz' ? "Qo‘llanmani ochish" : 'Открыть гид'}
-        </button>
       </div>
 
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-3">
