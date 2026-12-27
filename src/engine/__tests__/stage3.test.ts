@@ -28,7 +28,7 @@ function makeStage3State(): GameState {
     caseId: 'free_market',
     firmCount: 4,
     rulerPreset: 'neoclassic',
-    timerSeconds: 0,
+    timerSeconds: 300,
     electionInterval: 3,
     learningMode: true,
     totalRounds: 5,

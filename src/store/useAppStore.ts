@@ -15,6 +15,7 @@ import {
 } from '../engine/roomLifecycle';
 import { getEffectivePrice } from '../engine/demand';
 import { isRoundTimerExpired } from '../engine/timer';
+import { normalizeRoomTiming } from '../engine/constants';
 import { assertLedgerBalanced, createLedgerTx } from '../engine/ledger';
 import { containsProhibitedDealTerms } from '../engine/dealProposals';
 import {
@@ -448,7 +449,7 @@ export const useAppStore = create<AppStoreState>()(
         const transport = getActiveTransport(get().onlineMode);
         const roomSettings = {
           ...settings,
-          totalRounds: 5 as const,
+          ...normalizeRoomTiming(settings),
           electionsEnabled: settings.electionsEnabled ?? get().onlineMode
         };
         const created = await transport.createRoom(roomSettings, pid, playerName, firmName);
@@ -480,7 +481,7 @@ export const useAppStore = create<AppStoreState>()(
         set({
           gameState: {
             ...state,
-            settings: { ...state.settings, totalRounds: 5 }
+            settings: { ...state.settings, ...normalizeRoomTiming(state.settings) }
           }
         });
       },
@@ -2063,7 +2064,7 @@ export const useAppStore = create<AppStoreState>()(
           gameState: persistedGame
             ? {
                 ...persistedGame,
-                settings: { ...persistedGame.settings, totalRounds: 5 }
+                settings: { ...persistedGame.settings, ...normalizeRoomTiming(persistedGame.settings) }
               }
             : persistedGame === null
               ? null

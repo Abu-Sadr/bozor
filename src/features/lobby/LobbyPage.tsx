@@ -3,7 +3,7 @@ import { IconDomeBuilding, IconStorefront } from '../../components/Icons';
 import { LOBBY_CASES, LOBBY_CASE_LIST, type CaseId } from '../../data/cases';
 import { CITY_LIST } from '../../data/cities';
 import { INDUSTRY_LIST, getEffectiveCityIndustry } from '../../data/industries';
-import { ROUND_DURATION_SECONDS } from '../../engine/constants';
+import { ROUND_DURATION_OPTIONS, ROUND_DURATION_SECONDS, TOTAL_ROUNDS_OPTIONS } from '../../engine/constants';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
 import type {
   BotDifficulty,
@@ -11,7 +11,9 @@ import type {
   ElectionInterval,
   FirmCountOption,
   IndustryId,
-  RulerPreset
+  RulerPreset,
+  TimerOption,
+  TotalRoundsOption
 } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
@@ -48,6 +50,8 @@ export const LobbyPage: React.FC = () => {
   const [electionInterval, setElectionInterval] = useState<ElectionInterval>(3);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('normal');
   const [learningMode, setLearningMode] = useState(true);
+  const [timerSeconds, setTimerSeconds] = useState<TimerOption>(ROUND_DURATION_SECONDS);
+  const [totalRounds, setTotalRounds] = useState<TotalRoundsOption>(5);
   const [seed, setSeed] = useState(() => Math.floor(1000 + Math.random() * 9000));
 
   const [joinCode, setJoinCode] = useState('');
@@ -114,10 +118,10 @@ export const LobbyPage: React.FC = () => {
           caseId,
           firmCount,
           rulerPreset,
-          timerSeconds: ROUND_DURATION_SECONDS,
+          timerSeconds,
           electionInterval,
           learningMode,
-          totalRounds: 5,
+          totalRounds,
           botDifficulty,
           seed,
           electionsEnabled: onlineMode
@@ -365,16 +369,20 @@ export const LobbyPage: React.FC = () => {
 
           <label className="text-xs font-medium text-textSecondary">
             {t.lobby_timer}
-            <div className="w-full mt-1 min-h-[44px] flex items-center px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
-              {t.lobby_timer_fixed}
-            </div>
+            <select value={timerSeconds} onChange={(e) => setTimerSeconds(Number(e.target.value) as TimerOption)}
+              className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
+              {ROUND_DURATION_OPTIONS.map((seconds) => (
+                <option key={seconds} value={seconds}>{seconds / 60} {lang === "uz" ? "daqiqa" : "мин"}</option>
+              ))}
+            </select>
           </label>
 
           <label className="text-xs font-medium text-textSecondary">
             {t.lobby_rounds}
-            <div className="w-full mt-1 min-h-[44px] flex items-center px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
-              5
-            </div>
+            <select value={totalRounds} onChange={(e) => setTotalRounds(Number(e.target.value) as TotalRoundsOption)}
+              className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
+              {TOTAL_ROUNDS_OPTIONS.map((rounds) => <option key={rounds} value={rounds}>{rounds}</option>)}
+            </select>
           </label>
 
           <label className="text-xs font-medium text-textSecondary">

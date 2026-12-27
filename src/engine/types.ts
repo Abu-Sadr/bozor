@@ -10,9 +10,9 @@ export type BotPersonality = 'discounter' | 'premium' | 'cautious';
 export type BotDifficulty = 'easy' | 'normal' | 'smart';
 export type RulerPreset = 'neoclassic' | 'keynesian';
 
-export type TimerOption = 60 | 180 | 300 | 600 | 0;
+export type TimerOption = 60 | 300 | 600 | 900 | 1200 | 1500;
 export type ElectionInterval = 3 | 5;
-export type TotalRoundsOption = 5;
+export type TotalRoundsOption = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type FirmCountOption = 4 | 6 | 8 | 10;
 
 export interface CityConfig {

@@ -1,4 +1,4 @@
-import { ROUND_DURATION_MS, ROUND_DURATION_SECONDS } from '../engine/constants';
+import { normalizeRoomTiming, roundDurationMs } from '../engine/constants';
 import { normalizeDirectMessage } from '../engine/directMessages';
 import { buildInitialRoomState } from '../engine/roomLifecycle';
 export { buildInitialRoomState } from '../engine/roomLifecycle';
@@ -38,12 +38,11 @@ export function migrateGameState(raw: unknown): GameState | null {
     phaseDeadlineMs:
       candidate.phaseDeadlineMs ??
       (candidate.phase === 'business' || candidate.phase === 'consumer'
-        ? Date.now() + ROUND_DURATION_MS
+        ? Date.now() + roundDurationMs(candidate.settings.timerSeconds)
         : null),
     settings: {
       ...candidate.settings,
-      timerSeconds: ROUND_DURATION_SECONDS,
-      totalRounds: 5,
+      ...normalizeRoomTiming(candidate.settings),
       electionsEnabled: candidate.settings.electionsEnabled ?? false
     },
     pendingSadaqa: candidate.pendingSadaqa ?? [],

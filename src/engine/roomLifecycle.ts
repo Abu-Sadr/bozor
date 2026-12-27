@@ -1,7 +1,7 @@
 import { CITIES } from '../data/cities';
 import { getEffectiveCityIndustry } from '../data/industries';
 import { assignBotPersonality, createDefaultPolicy } from './bots';
-import { ROUND_DURATION_MS, ROUND_DURATION_SECONDS } from './constants';
+import { normalizeRoomTiming, roundDurationMs } from './constants';
 import { generateRoundEvent } from './muhtasib';
 import {
   createElectionCandidates,
@@ -91,10 +91,10 @@ export function buildInitialRoomState(
 
   return {
     schemaVersion: 1,
-    settings: { ...settings, totalRounds: 5, timerSeconds: ROUND_DURATION_SECONDS },
+    settings: { ...settings, ...normalizeRoomTiming(settings) },
     phase: 'business',
     currentRound: 1,
-    phaseDeadlineMs: Date.now() + ROUND_DURATION_MS,
+    phaseDeadlineMs: Date.now() + roundDurationMs(settings.timerSeconds),
     policy,
     pendingPolicyNextRound: null,
     currentMayorPlayerId: null,
@@ -204,7 +204,7 @@ export function castRoomElectionVote(
 }
 
 export function canAdvanceRoomRound(state: GameState): boolean {
-  if (state.phase !== 'report') return false;
+  if (state.phase !== 'report' || state.currentRound >= state.settings.totalRounds) return false;
   const nextRound = state.currentRound + 1;
   const players = state.players.filter((player) => !player.isBot);
   if (!players.length || !players.every((player) =>
@@ -235,8 +235,8 @@ export function advanceRoomRoundIfReady(state: GameState): GameState {
     ...state,
     currentRound,
     phase: 'business',
-    phaseDeadlineMs: Date.now() + ROUND_DURATION_MS,
-    settings: { ...state.settings, timerSeconds: ROUND_DURATION_SECONDS },
+    phaseDeadlineMs: Date.now() + roundDurationMs(state.settings.timerSeconds),
+    settings: { ...state.settings, ...normalizeRoomTiming(state.settings) },
     policy: nextPolicy,
     pendingPolicyNextRound: null,
     pendingTeacherEvent: null,

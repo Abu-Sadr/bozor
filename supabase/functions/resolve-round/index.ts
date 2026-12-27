@@ -7,7 +7,7 @@ import {
 } from '../../../src/engine/bots.ts';
 import { assertLedgerBalanced, createLedgerTx } from '../../../src/engine/ledger.ts';
 import { applyBankAction } from '../../../src/engine/bankActions.ts';
-import { ROUND_DURATION_MS, ROUND_DURATION_SECONDS } from '../../../src/engine/constants.ts';
+import { normalizeRoomTiming, roundDurationMs } from '../../../src/engine/constants.ts';
 import { getEffectivePrice } from '../../../src/engine/demand.ts';
 import {
   advanceRoomRoundIfReady,
@@ -101,8 +101,8 @@ Deno.serve(async (req: Request) => {
       const ev1 = generateRoundEvent(initialState, 1);
       const state: GameState = {
         ...initialState,
-        settings: { ...initialState.settings, timerSeconds: ROUND_DURATION_SECONDS },
-        phaseDeadlineMs: Date.now() + ROUND_DURATION_MS,
+        settings: { ...initialState.settings, ...normalizeRoomTiming(initialState.settings) },
+        phaseDeadlineMs: Date.now() + roundDurationMs(initialState.settings.timerSeconds),
         activeEvents: [ev1],
         isPaused: false
       };
@@ -212,14 +212,13 @@ Deno.serve(async (req: Request) => {
       ...storedState,
       settings: {
         ...storedState.settings,
-        timerSeconds: ROUND_DURATION_SECONDS,
-        totalRounds: 5,
+        ...normalizeRoomTiming(storedState.settings),
         electionsEnabled: storedState.settings.electionsEnabled ?? false
       },
       phaseDeadlineMs:
         storedState.phaseDeadlineMs ??
         (storedState.phase === 'business' || storedState.phase === 'consumer'
-          ? Date.now() + ROUND_DURATION_MS
+          ? Date.now() + roundDurationMs(storedState.settings.timerSeconds)
           : null),
       directMessages: Array.isArray(storedMessages)
         ? storedMessages.flatMap((message) => {

@@ -20,7 +20,7 @@ function makeTestGameState(
     industryId: 'bakery',
     firmCount,
     rulerPreset: 'neoclassic',
-    timerSeconds: 0,
+    timerSeconds: 300,
     electionInterval: 3,
     learningMode: true,
     totalRounds: 5,

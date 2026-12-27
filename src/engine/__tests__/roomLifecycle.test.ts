@@ -46,14 +46,29 @@ function addSecondHuman(state: ReturnType<typeof buildInitialRoomState>) {
 }
 
 describe('room lifecycle', () => {
-  it('migrates existing rooms to five rounds', () => {
+  it('preserves valid room timing when migrating', () => {
     const oldState = buildInitialRoomState(settings, 'host-player', 'Host', 'Host firm');
     const legacyState = {
       ...oldState,
       settings: { ...oldState.settings, totalRounds: 8 }
     };
 
-    expect(migrateGameState(legacyState)?.settings.totalRounds).toBe(5);
+    expect(migrateGameState(legacyState)?.settings.totalRounds).toBe(8);
+  });
+
+  it('keeps the selected duration and round count through the room lifecycle', () => {
+    const before = Date.now();
+    const state = buildInitialRoomState({ ...settings, timerSeconds: 900, totalRounds: 10 }, 'host-player', 'Host', 'Host firm');
+    expect(state.settings.timerSeconds).toBe(900);
+    expect(state.settings.totalRounds).toBe(10);
+    expect(state.phaseDeadlineMs).toBeGreaterThanOrEqual(before + 900_000);
+    expect(state.phaseDeadlineMs).toBeLessThanOrEqual(Date.now() + 900_000);
+    state.phase = 'report';
+    state.nextRoundReadyPlayerIds = ['host-player'];
+    const next = advanceRoomRoundIfReady(state);
+    expect(next.currentRound).toBe(2);
+    expect(next.settings.timerSeconds).toBe(900);
+    expect(next.phaseDeadlineMs).toBeGreaterThanOrEqual(before + 900_000);
   });
 
   it('requires an online player election before round three and waits for every player', () => {
