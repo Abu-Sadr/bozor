@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.46.1';
+import { createClient } from '@supabase/supabase-js';
 import { CITIES } from '../_shared/data/cities.ts';
 import { getEffectiveCityIndustry } from '../_shared/data/industries.ts';
 import {

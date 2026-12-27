@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.46.1';
+import { createClient } from '@supabase/supabase-js';
 import { containsProhibitedDealTerms } from '../_shared/engine/dealProposals.ts';
 import {
   evaluateBotDealResponse,
