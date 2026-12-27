@@ -407,7 +407,6 @@ const IsometricCityLandmark: React.FC<{ cityId: CityId }> = ({ cityId }) => {
     return (
       <g>
         <g transform={landmarkShift}>
-          <polygon points={isoTile(4.35, 5.0, 1.3, 0.7, 0)} fill="#0ea5e9" fillOpacity={0.62} stroke="var(--color-border)" strokeWidth={1.5} />
           <IsoBox gx={4.2} gy={3.95} w={1.6} d={1.0} h={16} topFill="#e6c89c" leftFill="#cfa773" rightFill="#b38854" />
           <IsoDome cx={4.65} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#d97706" />
           <IsoDome cx={5.35} cy={4.45} gz={16} rx={18} ry={9} height={18} fill="#b45309" />
@@ -731,7 +730,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
       </div>
 
       {/* Zoom / Pan Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surfaceAlt px-3 py-2">
+      <div data-game-guide="map" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surfaceAlt px-3 py-2">
         <span className="text-[11px] text-textSecondary">{t.game_map_pan_hint}</span>
         <div className="flex items-center gap-1.5">
           <button type="button" aria-pressed={rotateMode} onClick={() => setRotateMode(v => !v)}

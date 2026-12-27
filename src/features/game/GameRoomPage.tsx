@@ -28,7 +28,6 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { playSfx } from '../../utils/sfx';
 import { CityMapPanel, type CityFirmOfferInfo } from './CityMapPanel';
-import { GameIntroGuide } from './GameIntroGuide';
 import { FirmDrawerModal, type DrawerTab } from './FirmDrawerModal';
 import { LiveMarketChart, type LiveMarketTick } from './LiveMarketChart';
 
@@ -49,7 +48,9 @@ export const GameRoomPage: React.FC = () => {
   const setSandboxDraft = useAppStore((s) => s.setSandboxDraft);
   const setRoute = useAppStore((s) => s.setRoute);
   const gameGuideSeen = useAppStore((s) => s.gameGuideSeen);
-  const markGameGuideSeen = useAppStore((s) => s.markGameGuideSeen);
+  const openGameGuide = useAppStore((s) => s.openGameGuide);
+  const guideOpen = useAppStore((s) => s.gameGuideOpen);
+  const guideStep = useAppStore((s) => s.gameGuideStep);
 
   const submitBusinessDecision = useAppStore((s) => s.submitBusinessDecision);
   const updateLiveDecision = useAppStore((s) => s.updateLiveDecision);
@@ -96,14 +97,24 @@ export const GameRoomPage: React.FC = () => {
   const [isDesktopLayout, setIsDesktopLayout] = useState(false);
   const [marketTicks, setMarketTicks] = useState<LiveMarketTick[]>([]);
   const [quizAnswer, setQuizAnswer] = useState<string | null>(null);
-  const [guideOpen, setGuideOpen] = useState(false);
-  const closeGuide = useCallback(() => setGuideOpen(false), []);
+  const previousGuidePanel = useRef<'map' | 'chart' | 'controls' | null>(null);
 
   useEffect(() => {
     if (!gameState || !me || !myFirm || gameGuideSeen) return;
-    setGuideOpen(true);
-    markGameGuideSeen();
-  }, [gameState, me, myFirm, gameGuideSeen, markGameGuideSeen]);
+    openGameGuide();
+  }, [gameState, me, myFirm, gameGuideSeen, openGameGuide]);
+
+  useEffect(() => {
+    if (!guideOpen) {
+      if (previousGuidePanel.current) setMobileMarketPanel(previousGuidePanel.current);
+      previousGuidePanel.current = null;
+      return;
+    }
+    if (!previousGuidePanel.current) previousGuidePanel.current = mobileMarketPanel;
+    if (guideStep >= 1 && guideStep <= 5) setMobileMarketPanel('controls');
+    if (guideStep === 6) setMobileMarketPanel('map');
+    if (guideStep === 7) setMobileMarketPanel('chart');
+  }, [guideOpen, guideStep, mobileMarketPanel]);
 
   const syncedTurnKeyRef = useRef<string>('');
   const lastAppliedNonceRef = useRef<number>(0);
@@ -587,7 +598,7 @@ export const GameRoomPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
+      <div data-game-guide="round" className="bg-surface border border-border rounded-2xl p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <IconStorefront className="w-5 h-5 text-accent" />
@@ -627,12 +638,6 @@ export const GameRoomPage: React.FC = () => {
         >
           {t.game_btn_leave_room}
         </button>
-
-        <div>
-          <button type="button" onClick={() => setGuideOpen(true)} className="touch-target rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-accent hover:border-accent">
-            {lang === 'uz' ? "Qanday o‘ynash kerak" : 'Как играть'}
-          </button>
-        </div>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-textSecondary border-t border-border pt-2">
           <span>{t.game_policy_bar}: <strong>{t[`ruler_${gameState.policy.rulerPreset}`]}</strong></span>
@@ -779,7 +784,7 @@ export const GameRoomPage: React.FC = () => {
                 <p className="rounded-xl border border-accent/30 bg-accent/5 p-3 text-xs text-textSecondary">
                   {t.game_live_decision_hint}
                 </p>
-                <label className="block text-xs font-medium text-textSecondary">
+                <label data-game-guide="price" className="block text-xs font-medium text-textSecondary">
                   {t.game_price_slider}: <strong className="text-textPrimary text-sm">{formatUzs(getEffectivePrice(price, gameState.policy), lang)}</strong>
                   <input type="range" disabled={!isDecisionWindowOpen} min={priceMin} max={priceMax} step={Math.max(100, Math.round(city.avc * 0.05))} value={Math.max(priceMin, Math.min(priceMax, price))} onChange={(e) => { const nextPrice = Math.min(priceMax, Number(e.target.value)); setPrice(nextPrice); publishLiveDecision({ price: nextPrice }); }} className="mt-2 w-full accent-teal-600" />
                 </label>
@@ -787,18 +792,18 @@ export const GameRoomPage: React.FC = () => {
                   <p className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs text-warning">{t.game_live_price_ceiling_warning}</p>
                 )}
 
-                <label className="block text-xs font-medium text-textSecondary">
+                <label data-game-guide="quantity" className="block text-xs font-medium text-textSecondary">
                   {t.game_qty_slider}: <strong className="text-textPrimary text-sm">{formatUnits(plannedQuantity, lang)} {t.common_units}</strong>
                   <input type="range" disabled={!isDecisionWindowOpen} min={0} max={Math.min(effectiveCapacity, Math.max(500, maxAffordableQty))} step={100} value={Math.min(quantity, maxAffordableQty)} onChange={(e) => { const nextQuantity = Number(e.target.value); setQuantity(nextQuantity); publishLiveDecision({ quantity: nextQuantity }); }} className="mt-2 w-full accent-teal-600" />
                 </label>
 
-                <label className="block text-xs font-medium text-textSecondary">
+                <label data-game-guide="advertising" className="block text-xs font-medium text-textSecondary">
                   {t.game_ad_slider}: <strong className="text-textPrimary text-sm">{formatUzs(advertising, lang)}</strong>
                   <input type="range" disabled={!isDecisionWindowOpen} min={0} max={3_000_000} step={100_000} value={advertising} onChange={(e) => { const nextAdvertising = Number(e.target.value); setAdvertising(nextAdvertising); publishLiveDecision({ advertising: nextAdvertising }); }} className="mt-2 w-full accent-teal-600" />
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block text-xs font-medium text-textSecondary">
+                  <label data-game-guide="quality" className="block text-xs font-medium text-textSecondary">
                     {t.game_quality_slider}: <strong className="text-textPrimary">{quality.toFixed(1)}</strong>
                     <input type="range" disabled={!isDecisionWindowOpen} min={0.8} max={1.4} step={0.1} value={quality} onChange={(e) => { const nextQuality = Number(e.target.value); setQuality(nextQuality); publishLiveDecision({ quality: nextQuality }); }} className="mt-1.5 w-full accent-teal-600" />
                   </label>
@@ -817,7 +822,7 @@ export const GameRoomPage: React.FC = () => {
                   <div><span className="text-textSecondary">{t.game_est_break_even}:</span> <strong>{breakEvenUnits === null ? t.game_est_negative_margin : `${formatUnits(breakEvenUnits, lang)} ${t.common_units}`}</strong></div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div data-game-guide="confirm" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     disabled={!isDecisionWindowOpen}
@@ -901,7 +906,7 @@ export const GameRoomPage: React.FC = () => {
             )}
           </section>
           {(isDesktopLayout || mobileMarketPanel === 'chart') && (
-            <section className="lg:col-span-12">
+            <section data-game-guide="chart" className="lg:col-span-12">
               <LiveMarketChart ticks={marketTicks} lang={lang} />
             </section>
           )}
@@ -1100,8 +1105,6 @@ export const GameRoomPage: React.FC = () => {
           </div>
         </div>
       )}
-
-      {guideOpen && <GameIntroGuide onClose={closeGuide} />}
 
       <FirmDrawerModal
         firmId={selectedFirmId}

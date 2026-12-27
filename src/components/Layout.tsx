@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
 import { useAppStore, type AppRoute } from '../store/useAppStore';
 import { playSfx } from '../utils/sfx';
@@ -29,23 +29,26 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
   const gameState = useAppStore((s) => s.gameState);
   const localPlayerId = useAppStore((s) => s.localPlayerId);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsGuideOpen, setSettingsGuideOpen] = useState(false);
-  const markGameGuideSeen = useAppStore((s) => s.markGameGuideSeen);
-  const openSettingsGuide = useCallback(() => {
-    markGameGuideSeen();
-    setSettingsGuideOpen(true);
-  }, [markGameGuideSeen]);
-  const closeSettingsGuide = useCallback(() => setSettingsGuideOpen(false), []);
+  const guideOpen = useAppStore((s) => s.gameGuideOpen);
+  const guideStep = useAppStore((s) => s.gameGuideStep);
+  const openGameGuide = useAppStore((s) => s.openGameGuide);
+  const closeGameGuide = useAppStore((s) => s.closeGameGuide);
+  const setGameGuideStep = useAppStore((s) => s.setGameGuideStep);
+  const openSettingsGuide = () => {
+    setSettingsOpen(false);
+    if (gameState) setRoute('game');
+    openGameGuide();
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || settingsGuideOpen) return;
+      if (event.key !== 'Escape' || guideOpen) return;
       if (settingsOpen) setSettingsOpen(false);
       else if (roomOverlayOpen) setRoomOverlayOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, settingsGuideOpen, roomOverlayOpen, setRoomOverlayOpen]);
+  }, [settingsOpen, guideOpen, roomOverlayOpen, setRoomOverlayOpen]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -187,7 +190,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
             </div>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto px-3 py-4 pb-24 sm:px-6">{roomContent}</main>
-          <nav className="absolute bottom-0 left-0 right-0 z-10 border-t border-border bg-surface/95 backdrop-blur">
+          <nav data-game-guide="navigation" className="absolute bottom-0 left-0 right-0 z-10 border-t border-border bg-surface/95 backdrop-blur">
             <div className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-1.5 py-1 md:static md:flex md:justify-center">
               {roomNavItems.map((item) => (
                 <button key={item.id} type="button" onClick={() => handleNav(item.id)} className={`min-h-[48px] rounded-lg px-2 text-xs font-medium md:px-4 md:text-sm ${route === item.id ? 'bg-accentSoft text-accentSoftText' : 'text-textSecondary'}`}>
@@ -208,7 +211,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
           </div>
         </div>
       )}
-      {settingsGuideOpen && <GameIntroGuide onClose={closeSettingsGuide} />}
+      {guideOpen && <GameIntroGuide step={guideStep} live={roomOverlayOpen && route === 'game' && Boolean(gameState)} onStepChange={setGameGuideStep} onClose={closeGameGuide} />}
     </div>
   );
 };

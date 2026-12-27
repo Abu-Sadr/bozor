@@ -267,6 +267,8 @@ interface AppStoreState {
   onlineMode: boolean;
   certifiedEntrepreneur: boolean;
   gameGuideSeen: boolean;
+  gameGuideOpen: boolean;
+  gameGuideStep: number;
   tutorialDismissed: boolean;
   tutorialModalOpen: boolean;
 
@@ -284,7 +286,9 @@ interface AppStoreState {
   setSfxEnabled: (enabled: boolean) => void;
   setOnlineMode: (val: boolean) => void;
   setCertifiedEntrepreneur: (val: boolean) => void;
-  markGameGuideSeen: () => void;
+  openGameGuide: () => void;
+  closeGameGuide: () => void;
+  setGameGuideStep: (step: number) => void;
   setTutorialDismissed: (val: boolean) => void;
   setTutorialModalOpen: (val: boolean) => void;
   setSandboxDraft: (draft: Partial<SandboxPresetDraft>) => void;
@@ -381,6 +385,8 @@ export const useAppStore = create<AppStoreState>()(
       onlineMode: isSupabaseConfigured,
       certifiedEntrepreneur: false,
       gameGuideSeen: false,
+      gameGuideOpen: false,
+      gameGuideStep: 0,
       tutorialDismissed: false,
       tutorialModalOpen: true,
 
@@ -403,7 +409,9 @@ export const useAppStore = create<AppStoreState>()(
       setSfxEnabled: (sfxEnabled) => set({ sfxEnabled }),
       setOnlineMode: (onlineMode) => set({ onlineMode: onlineMode && isSupabaseConfigured }),
       setCertifiedEntrepreneur: (certifiedEntrepreneur) => set({ certifiedEntrepreneur }),
-      markGameGuideSeen: () => set({ gameGuideSeen: true }),
+      openGameGuide: () => set({ gameGuideSeen: true, gameGuideOpen: true, gameGuideStep: 0 }),
+      closeGameGuide: () => set({ gameGuideOpen: false, gameGuideStep: 0 }),
+      setGameGuideStep: (step) => set({ gameGuideStep: Math.max(0, Math.min(8, step)) }),
       setTutorialDismissed: (tutorialDismissed) => set({ tutorialDismissed }),
       setTutorialModalOpen: (tutorialModalOpen) => set({ tutorialModalOpen }),
       setSandboxDraft: (draft) =>
@@ -2020,6 +2028,8 @@ export const useAppStore = create<AppStoreState>()(
         }
         set({
           route: 'sandbox',
+          gameGuideOpen: false,
+          gameGuideStep: 0,
           certifiedEntrepreneur: false,
           tutorialDismissed: false,
           tutorialModalOpen: true,
