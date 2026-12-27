@@ -49,7 +49,6 @@ export const LobbyPage: React.FC = () => {
   const [rulerPreset, setRulerPreset] = useState<RulerPreset>('neoclassic');
   const [electionInterval, setElectionInterval] = useState<ElectionInterval>(3);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('normal');
-  const [learningMode, setLearningMode] = useState(true);
   const [timerSeconds, setTimerSeconds] = useState<TimerOption>(ROUND_DURATION_SECONDS);
   const [totalRounds, setTotalRounds] = useState<TotalRoundsOption>(5);
   const [seed, setSeed] = useState(() => Math.floor(1000 + Math.random() * 9000));
@@ -120,7 +119,7 @@ export const LobbyPage: React.FC = () => {
           rulerPreset,
           timerSeconds,
           electionInterval,
-          learningMode,
+          learningMode: true,
           totalRounds,
           botDifficulty,
           seed,
@@ -420,15 +419,6 @@ export const LobbyPage: React.FC = () => {
             />
           </label>
 
-          <label className="flex items-center gap-3 text-xs font-medium text-textPrimary pt-4 cursor-pointer min-h-[44px]">
-            <input
-              type="checkbox"
-              checked={learningMode}
-              onChange={(e) => setLearningMode(e.target.checked)}
-              className="w-5 h-5 accent-teal-600"
-            />
-            <span>{t.lobby_learning_mode}</span>
-          </label>
         </div>
 
         <button
