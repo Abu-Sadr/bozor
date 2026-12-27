@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
 import { useAppStore, type AppRoute } from '../store/useAppStore';
 import { playSfx } from '../utils/sfx';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { GameIntroGuide } from '../features/game/GameIntroGuide';
 import {
   IconBook,
   IconChartBar,
@@ -28,16 +29,23 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
   const gameState = useAppStore((s) => s.gameState);
   const localPlayerId = useAppStore((s) => s.localPlayerId);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsGuideOpen, setSettingsGuideOpen] = useState(false);
+  const markGameGuideSeen = useAppStore((s) => s.markGameGuideSeen);
+  const openSettingsGuide = useCallback(() => {
+    markGameGuideSeen();
+    setSettingsGuideOpen(true);
+  }, [markGameGuideSeen]);
+  const closeSettingsGuide = useCallback(() => setSettingsGuideOpen(false), []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || settingsGuideOpen) return;
       if (settingsOpen) setSettingsOpen(false);
       else if (roomOverlayOpen) setRoomOverlayOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, roomOverlayOpen, setRoomOverlayOpen]);
+  }, [settingsOpen, settingsGuideOpen, roomOverlayOpen, setRoomOverlayOpen]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -196,10 +204,11 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
             <div className="mb-3 flex justify-end">
               <button type="button" onClick={() => setSettingsOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border bg-surface px-4 text-sm font-semibold">{t.common_close}</button>
             </div>
-            <SettingsPage />
+            <SettingsPage onOpenGuide={openSettingsGuide} />
           </div>
         </div>
       )}
+      {settingsGuideOpen && <GameIntroGuide onClose={closeSettingsGuide} />}
     </div>
   );
 };
