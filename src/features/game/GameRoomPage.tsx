@@ -28,6 +28,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { playSfx } from '../../utils/sfx';
 import { CityMapPanel, type CityFirmOfferInfo } from './CityMapPanel';
+import { GameIntroGuide } from './GameIntroGuide';
 import { FirmDrawerModal, type DrawerTab } from './FirmDrawerModal';
 import { LiveMarketChart, type LiveMarketTick } from './LiveMarketChart';
 
@@ -47,6 +48,8 @@ export const GameRoomPage: React.FC = () => {
   const clearAppliedDecision = useAppStore((s) => s.clearAppliedDecision);
   const setSandboxDraft = useAppStore((s) => s.setSandboxDraft);
   const setRoute = useAppStore((s) => s.setRoute);
+  const gameGuideSeen = useAppStore((s) => s.gameGuideSeen);
+  const markGameGuideSeen = useAppStore((s) => s.markGameGuideSeen);
 
   const submitBusinessDecision = useAppStore((s) => s.submitBusinessDecision);
   const updateLiveDecision = useAppStore((s) => s.updateLiveDecision);
@@ -93,6 +96,14 @@ export const GameRoomPage: React.FC = () => {
   const [isDesktopLayout, setIsDesktopLayout] = useState(false);
   const [marketTicks, setMarketTicks] = useState<LiveMarketTick[]>([]);
   const [quizAnswer, setQuizAnswer] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
+
+  useEffect(() => {
+    if (!gameState || !me || !myFirm || gameGuideSeen) return;
+    setGuideOpen(true);
+    markGameGuideSeen();
+  }, [gameState, me, myFirm, gameGuideSeen, markGameGuideSeen]);
 
   const syncedTurnKeyRef = useRef<string>('');
   const lastAppliedNonceRef = useRef<number>(0);
@@ -617,6 +628,12 @@ export const GameRoomPage: React.FC = () => {
           {t.game_btn_leave_room}
         </button>
 
+        <div>
+          <button type="button" onClick={() => setGuideOpen(true)} className="touch-target rounded-xl border border-border bg-surfaceAlt px-4 py-2 text-sm font-semibold text-accent hover:border-accent">
+            {lang === 'uz' ? "Qanday o‘ynash kerak" : 'Как играть'}
+          </button>
+        </div>
+
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-textSecondary border-t border-border pt-2">
           <span>{t.game_policy_bar}: <strong>{t[`ruler_${gameState.policy.rulerPreset}`]}</strong></span>
           <span>{t.game_tax_short}: <strong>{Math.round(gameState.policy.profitTaxRate * 100)}%</strong></span>
@@ -1083,6 +1100,8 @@ export const GameRoomPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {guideOpen && <GameIntroGuide onClose={closeGuide} />}
 
       <FirmDrawerModal
         firmId={selectedFirmId}

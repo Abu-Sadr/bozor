@@ -266,6 +266,7 @@ interface AppStoreState {
   sfxEnabled: boolean;
   onlineMode: boolean;
   certifiedEntrepreneur: boolean;
+  gameGuideSeen: boolean;
   tutorialDismissed: boolean;
   tutorialModalOpen: boolean;
 
@@ -283,6 +284,7 @@ interface AppStoreState {
   setSfxEnabled: (enabled: boolean) => void;
   setOnlineMode: (val: boolean) => void;
   setCertifiedEntrepreneur: (val: boolean) => void;
+  markGameGuideSeen: () => void;
   setTutorialDismissed: (val: boolean) => void;
   setTutorialModalOpen: (val: boolean) => void;
   setSandboxDraft: (draft: Partial<SandboxPresetDraft>) => void;
@@ -378,6 +380,7 @@ export const useAppStore = create<AppStoreState>()(
       sfxEnabled: false,
       onlineMode: isSupabaseConfigured,
       certifiedEntrepreneur: false,
+      gameGuideSeen: false,
       tutorialDismissed: false,
       tutorialModalOpen: true,
 
@@ -400,6 +403,7 @@ export const useAppStore = create<AppStoreState>()(
       setSfxEnabled: (sfxEnabled) => set({ sfxEnabled }),
       setOnlineMode: (onlineMode) => set({ onlineMode: onlineMode && isSupabaseConfigured }),
       setCertifiedEntrepreneur: (certifiedEntrepreneur) => set({ certifiedEntrepreneur }),
+      markGameGuideSeen: () => set({ gameGuideSeen: true }),
       setTutorialDismissed: (tutorialDismissed) => set({ tutorialDismissed }),
       setTutorialModalOpen: (tutorialModalOpen) => set({ tutorialModalOpen }),
       setSandboxDraft: (draft) =>
@@ -2034,6 +2038,7 @@ export const useAppStore = create<AppStoreState>()(
         sfxEnabled: state.sfxEnabled,
         onlineMode: state.onlineMode,
         certifiedEntrepreneur: state.certifiedEntrepreneur,
+        gameGuideSeen: state.gameGuideSeen,
         tutorialDismissed: state.tutorialDismissed,
         localPlayerId: state.localPlayerId,
         sandboxDraft: state.sandboxDraft,
