@@ -1,17 +1,14 @@
-import { createClient } from '@supabase/supabase-js';
-import { containsProhibitedDealTerms } from '../../../src/engine/dealProposals.ts';
+import { createClient } from 'npm:@supabase/supabase-js@2.46.1';
+import { containsProhibitedDealTerms } from '../_shared/engine/dealProposals.ts';
 import {
   evaluateBotDealResponse,
   executeBuyoutDeal,
   executeMusharakaDeal,
   executeP2pMudarabaDeal
-} from '../../../src/engine/mna.ts';
-import type { DealOffer, FirmDealProposal, GameState } from '../../../src/engine/types.ts';
+} from '../_shared/engine/mna.ts';
+import type { DealOffer, FirmDealProposal, GameState } from '../_shared/engine/types.ts';
 
-declare const Deno: {
-  env: { get(name: string): string | undefined };
-  serve(handler: (request: Request) => Response | Promise<Response>): void;
-};
+
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

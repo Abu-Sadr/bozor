@@ -8,7 +8,9 @@
     "build": "npx tsc && npx vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "edge:sync": "node scripts/sync-edge-game.mjs",
+    "edge:check": "node scripts/sync-edge-game.mjs --check"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.46.1",

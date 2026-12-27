@@ -1,14 +1,14 @@
-import { createClient } from '@supabase/supabase-js';
-import { CITIES } from '../../../src/data/cities.ts';
-import { getEffectiveCityIndustry } from '../../../src/data/industries.ts';
+import { createClient } from 'npm:@supabase/supabase-js@2.46.1';
+import { CITIES } from '../_shared/data/cities.ts';
+import { getEffectiveCityIndustry } from '../_shared/data/industries.ts';
 import {
   decideBotFirmMove,
   updateBotLiveDecisions as calculateBotLiveDecisions
-} from '../../../src/engine/bots.ts';
-import { assertLedgerBalanced, createLedgerTx } from '../../../src/engine/ledger.ts';
-import { applyBankAction } from '../../../src/engine/bankActions.ts';
-import { normalizeRoomTiming, roundDurationMs } from '../../../src/engine/constants.ts';
-import { getEffectivePrice } from '../../../src/engine/demand.ts';
+} from '../_shared/engine/bots.ts';
+import { assertLedgerBalanced, createLedgerTx } from '../_shared/engine/ledger.ts';
+import { applyBankAction } from '../_shared/engine/bankActions.ts';
+import { normalizeRoomTiming, roundDurationMs } from '../_shared/engine/constants.ts';
+import { getEffectivePrice } from '../_shared/engine/demand.ts';
 import {
   advanceRoomRoundIfReady,
   castRoomElectionVote,
@@ -17,12 +17,12 @@ import {
   markPlayerLeftRoom,
   markRoomReadyForNextRound,
   markRoomReadyForRestart
-} from '../../../src/engine/roomLifecycle.ts';
-import { isRoundTimerExpired } from '../../../src/engine/timer.ts';
-import { applyMayorPolicyConstraints } from '../../../src/engine/politics.ts';
-import { generateRoundEvent } from '../../../src/engine/muhtasib.ts';
-import { resolveRound } from '../../../src/engine/round.ts';
-import { normalizeDirectMessage } from '../../../src/engine/directMessages.ts';
+} from '../_shared/engine/roomLifecycle.ts';
+import { isRoundTimerExpired } from '../_shared/engine/timer.ts';
+import { applyMayorPolicyConstraints } from '../_shared/engine/politics.ts';
+import { generateRoundEvent } from '../_shared/engine/muhtasib.ts';
+import { resolveRound } from '../_shared/engine/round.ts';
+import { normalizeDirectMessage } from '../_shared/engine/directMessages.ts';
 import type {
   DirectMessage,
   BankActionPayload,
@@ -31,12 +31,9 @@ import type {
   HokimPolicy,
   MarketEvent,
   PlayerPurchaseOrder
-} from '../../../src/engine/types.ts';
+} from '../_shared/engine/types.ts';
 
-declare const Deno: {
-  env: { get(name: string): string | undefined };
-  serve(handler: (request: Request) => Response | Promise<Response>): void;
-};
+
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

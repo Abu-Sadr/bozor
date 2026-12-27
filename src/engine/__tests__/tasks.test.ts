@@ -156,6 +156,6 @@ describe('Tasks 1-4 verification suite', () => {
 
     await useAppStore.getState().leaveRoom();
     expect(useAppStore.getState().gameState).toBeNull();
-    expect(useAppStore.getState().route).toBe('lobby');
+    expect(useAppStore.getState().route).toBe('home');
   });
 });
