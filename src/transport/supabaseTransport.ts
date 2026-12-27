@@ -17,6 +17,12 @@ export class SupabaseFunctionError extends Error {
   }
 }
 
+export class RoomCreationError extends Error {
+  constructor(readonly stage: 'prepare' | 'request', readonly status?: number) {
+    super('Online room creation failed at ' + stage);
+  }
+}
+
 export class SupabaseTransport implements RoomTransport {
   private requireClient() {
     const sb = getSupabaseClient();
@@ -47,19 +53,25 @@ export class SupabaseTransport implements RoomTransport {
     hostName: string,
     hostFirmName: string
   ): Promise<GameState> {
-    const uid = await ensureAnonSession();
-    const initialState = buildInitialRoomState(settings, hostPlayerId, hostName, hostFirmName);
-
-    const data = await this.invoke<{ state: GameState }>('resolve-round', {
+    let uid: string;
+    let initialState: GameState;
+    try {
+      uid = await ensureAnonSession();
+      initialState = buildInitialRoomState(settings, hostPlayerId, hostName, hostFirmName);
+    } catch {
+      throw new RoomCreationError('prepare');
+    }
+    try {
+      const data = await this.invoke<{ state: GameState }>('resolve-round', {
         action: 'create_room',
         authUserId: uid,
         initialState
-    });
-
-    if (!data.state) {
-      throw new Error('Supabase created the room without returning its game state.');
+      });
+      if (!data.state) throw new RoomCreationError('request');
+      return data.state;
+    } catch (error) {
+      throw new RoomCreationError('request', error instanceof SupabaseFunctionError ? error.status : undefined);
     }
-    return data.state;
   }
 
   async join(

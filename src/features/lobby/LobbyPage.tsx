@@ -18,7 +18,7 @@ import type {
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { isSupabaseConfigured } from '../../transport/supabaseClient';
-import { SupabaseFunctionError } from '../../transport/supabaseTransport';
+import { RoomCreationError } from '../../transport/supabaseTransport';
 import { playSfx } from '../../utils/sfx';
 
 function generateRoomCode(): string {
@@ -57,6 +57,7 @@ export const LobbyPage: React.FC = () => {
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState<'not_found' | 'request_failed' | null>(null);
   const [createError, setCreateError] = useState<'service' | 'connection' | 'local' | null>(null);
+  const [createCode, setCreateCode] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (gameState) {
@@ -132,7 +133,8 @@ export const LobbyPage: React.FC = () => {
       playSfx('confirm', sfxEnabled);
     } catch (error) {
       console.error('Failed to create room', error);
-      setCreateError(!onlineMode ? 'local' : error instanceof SupabaseFunctionError && error.status !== undefined ? 'service' : 'connection');
+      setCreateError(!onlineMode ? 'local' : error instanceof RoomCreationError && error.stage === 'request' && error.status !== undefined ? 'service' : 'connection');
+      setCreateCode(error instanceof RoomCreationError ? (error.stage === 'prepare' ? 'ROOM-PREPARE' : 'ROOM-REQUEST') + (error.status ? '-' + error.status : '') : 'ROOM-LOCAL');
       playSfx('alert', sfxEnabled);
     } finally {
       setIsSubmitting(false);
@@ -435,6 +437,7 @@ export const LobbyPage: React.FC = () => {
           <p>{lang === 'uz'
             ? createError === 'service' ? 'Onlayn xizmat xonani yaratolmadi. Keyinroq qayta urinib ko‘ring.' : createError === 'connection' ? 'Onlayn xizmat bilan aloqa o‘rnatilmadi. Ulanishni tekshirib, qayta urinib ko‘ring.' : 'Mahalliy xonani yaratib bo‘lmadi.'
             : createError === 'service' ? 'Онлайн-сервис не смог создать комнату. Повторите попытку позже.' : createError === 'connection' ? 'Не удалось связаться с онлайн-сервисом. Проверьте подключение и повторите попытку.' : 'Не удалось создать локальную комнату.'}</p>
+          {createCode && <p className="font-mono">{createCode}</p>}
           {onlineMode && <button type="button" onClick={() => { setOnlineMode(false); setCreateError(null); }}
             className="touch-target rounded-xl border border-border px-3 font-semibold text-textPrimary">{t.lobby_mode_local}</button>}
         </div>
