@@ -227,10 +227,10 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={historyData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                    <XAxis dataKey="round" tick={{ fontSize: 10 }} />
-                    <YAxis tick={{ fontSize: 10 }} width={46} />
-                    <Tooltip formatter={(val) => String(val)} />
-                    <Line type="monotone" dataKey="sold" name={t.common_units} stroke="#0f766e" strokeWidth={2} />
+                    <XAxis dataKey="round" tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }} />
+                    <YAxis tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }} width={46} />
+                    <Tooltip contentStyle={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-text-primary)" }} labelStyle={{ color: "var(--color-text-primary)" }} formatter={(val) => String(val)} />
+                    <Line type="monotone" dataKey="sold" name={t.common_units} stroke="var(--color-accent)" strokeWidth={2} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

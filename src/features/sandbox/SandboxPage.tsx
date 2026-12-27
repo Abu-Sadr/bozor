@@ -273,12 +273,12 @@ export const SandboxPage: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={be.chartPoints}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                    <XAxis dataKey="qty" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 10 }} width={64} tickFormatter={(v) => formatUzsCompact(Number(v), lang)} />
-                    <Tooltip formatter={(val) => formatUzs(Number(val), lang)} />
+                    <XAxis dataKey="qty" tick={{ fill: 'var(--color-text-secondary)', fontSize: 11 }} />
+                    <YAxis tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }} width={64} tickFormatter={(v) => formatUzsCompact(Number(v), lang)} />
+                    <Tooltip contentStyle={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-text-primary)" }} labelStyle={{ color: "var(--color-text-primary)" }} formatter={(val) => formatUzs(Number(val), lang)} />
                     <Legend />
-                    <Line type="monotone" dataKey="tr" name="TR" stroke="#0f766e" strokeWidth={2.5} dot={false} />
-                    <Line type="monotone" dataKey="tc" name="TC" stroke="#b91c1c" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="tr" name="TR" stroke="var(--color-accent)" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="tc" name="TC" stroke="var(--color-danger)" strokeWidth={2.5} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -394,11 +394,11 @@ export const SandboxPage: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={el.curvePoints}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                    <XAxis dataKey="price" tick={{ fontSize: 10 }} />
-                    <YAxis tick={{ fontSize: 10 }} width={54} />
-                    <Tooltip formatter={(val) => String(val)} />
+                    <XAxis dataKey="price" tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }} />
+                    <YAxis tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }} width={54} />
+                    <Tooltip contentStyle={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-text-primary)" }} labelStyle={{ color: "var(--color-text-primary)" }} formatter={(val) => String(val)} />
                     <Legend />
-                    <Line type="monotone" dataKey="demand" name="Q(P)" stroke="#0f766e" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="demand" name="Q(P)" stroke="var(--color-accent)" strokeWidth={2.5} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -507,13 +507,13 @@ export const SandboxPage: React.FC = () => {
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={growthPoints}>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                      <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 10 }} width={64} tickFormatter={(v) => formatUzsCompact(Number(v), lang)} />
-                      <Tooltip formatter={(val) => formatUzs(Number(val), lang)} />
+                      <XAxis dataKey="period" tick={{ fill: 'var(--color-text-secondary)', fontSize: 11 }} />
+                      <YAxis tick={{ fill: 'var(--color-text-secondary)', fontSize: 10 }} width={64} tickFormatter={(v) => formatUzsCompact(Number(v), lang)} />
+                      <Tooltip contentStyle={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-text-primary)" }} labelStyle={{ color: "var(--color-text-primary)" }} formatter={(val) => formatUzs(Number(val), lang)} />
                       <Legend />
-                      <Line type="monotone" dataKey="nominalCapital" name={t.sb_nominal_cap} stroke="#0f766e" strokeWidth={2} dot={false} />
-                      <Line type="monotone" dataKey="realCapital" name={t.sb_real_cap} stroke="#15803d" strokeWidth={2} dot={false} />
-                      <Line type="monotone" dataKey="cashRealValue" name={t.sb_cash_real} stroke="#b91c1c" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="nominalCapital" name={t.sb_nominal_cap} stroke="var(--color-accent)" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="realCapital" name={t.sb_real_cap} stroke="var(--color-info)" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="cashRealValue" name={t.sb_cash_real} stroke="var(--color-danger)" strokeWidth={2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

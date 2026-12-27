@@ -95,7 +95,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
               <button
                 type="button"
                 onClick={() => handleNav('game')}
-                className="touch-target px-2.5 py-1 rounded-lg bg-surfaceAlt text-accent border border-border hover:border-accent text-xs font-bold shrink-0"
+                className="touch-target px-2.5 py-1 rounded-lg bg-accentSoft text-accentSoftText border border-border hover:border-accent text-xs font-bold shrink-0"
                 title={t.lobby_return_to_game}
               >
                 {gameState.settings.roomCode}
@@ -122,7 +122,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
                   onClick={() => handleNav(item.id, item.disabled)}
                   className={`touch-target px-3 py-2.5 text-sm font-medium flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                     active
-                      ? 'border-accent text-accent'
+                      ? 'border-accent bg-accentSoft text-accentSoftText'
                       : 'border-transparent text-textSecondary hover:text-textPrimary'
                   }`}
                 >
@@ -154,7 +154,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
                 disabled={item.disabled}
                 onClick={() => handleNav(item.id, item.disabled)}
                 className={`min-h-[48px] flex flex-col items-center justify-center rounded-lg px-1 text-[10px] font-medium disabled:opacity-40 disabled:cursor-not-allowed ${
-                  active ? 'text-accent bg-surfaceAlt' : 'text-textSecondary'
+                  active ? 'text-accentSoftText bg-accentSoft' : 'text-textSecondary'
                 }`}
               >
                 {item.icon}
@@ -182,7 +182,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
           <nav className="absolute bottom-0 left-0 right-0 z-10 border-t border-border bg-surface/95 backdrop-blur">
             <div className="mx-auto grid max-w-6xl grid-cols-4 gap-1 px-1.5 py-1 md:static md:flex md:justify-center">
               {roomNavItems.map((item) => (
-                <button key={item.id} type="button" onClick={() => handleNav(item.id)} className={`min-h-[48px] rounded-lg px-2 text-xs font-medium md:px-4 md:text-sm ${route === item.id ? 'bg-surfaceAlt text-accent' : 'text-textSecondary'}`}>
+                <button key={item.id} type="button" onClick={() => handleNav(item.id)} className={`min-h-[48px] rounded-lg px-2 text-xs font-medium md:px-4 md:text-sm ${route === item.id ? 'bg-accentSoft text-accentSoftText' : 'text-textSecondary'}`}>
                   <span className="flex flex-col items-center justify-center gap-0.5 md:flex-row md:gap-1.5">{item.icon}{item.label}</span>
                 </button>
               ))}
