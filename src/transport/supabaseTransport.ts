@@ -11,7 +11,7 @@ import { buildInitialRoomState, migrateGameState } from './localTransport';
 import { ensureAnonSession, getSupabaseClient } from './supabaseClient';
 import type { RoomTransport, TransportMessage } from './types';
 
-class SupabaseFunctionError extends Error {
+export class SupabaseFunctionError extends Error {
   constructor(functionName: string, message: string, readonly status?: number) {
     super(`Supabase ${functionName} failed: ${message}`);
   }

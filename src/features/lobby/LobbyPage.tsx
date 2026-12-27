@@ -18,6 +18,7 @@ import type {
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { isSupabaseConfigured } from '../../transport/supabaseClient';
+import { SupabaseFunctionError } from '../../transport/supabaseTransport';
 import { playSfx } from '../../utils/sfx';
 
 function generateRoomCode(): string {
@@ -55,7 +56,7 @@ export const LobbyPage: React.FC = () => {
 
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState<'not_found' | 'request_failed' | null>(null);
-  const [createError, setCreateError] = useState(false);
+  const [createError, setCreateError] = useState<'service' | 'connection' | 'local' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (gameState) {
@@ -106,7 +107,7 @@ export const LobbyPage: React.FC = () => {
     e.preventDefault();
     if (isSubmitting) return;
     setIsSubmitting(true);
-    setCreateError(false);
+    setCreateError(null);
     setJoinError(null);
     try {
       await createGameRoom(
@@ -131,7 +132,7 @@ export const LobbyPage: React.FC = () => {
       playSfx('confirm', sfxEnabled);
     } catch (error) {
       console.error('Failed to create room', error);
-      setCreateError(true);
+      setCreateError(!onlineMode ? 'local' : error instanceof SupabaseFunctionError && error.status !== undefined ? 'service' : 'connection');
       playSfx('alert', sfxEnabled);
     } finally {
       setIsSubmitting(false);
@@ -143,7 +144,7 @@ export const LobbyPage: React.FC = () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setJoinError(null);
-    setCreateError(false);
+    setCreateError(null);
     try {
       const ok = await joinGameRoom(
         joinCode,
@@ -429,7 +430,15 @@ export const LobbyPage: React.FC = () => {
           {isSubmitting ? t.lobby_working : t.lobby_create_btn}
         </button>
       </form>
-      {createError && <p role="alert" className="text-xs text-danger">{t.lobby_request_failed}</p>}
+      {createError && (
+        <div role="alert" className="space-y-2 text-xs text-danger">
+          <p>{lang === 'uz'
+            ? createError === 'service' ? 'Onlayn xizmat xonani yaratolmadi. Keyinroq qayta urinib ko‘ring.' : createError === 'connection' ? 'Onlayn xizmat bilan aloqa o‘rnatilmadi. Ulanishni tekshirib, qayta urinib ko‘ring.' : 'Mahalliy xonani yaratib bo‘lmadi.'
+            : createError === 'service' ? 'Онлайн-сервис не смог создать комнату. Повторите попытку позже.' : createError === 'connection' ? 'Не удалось связаться с онлайн-сервисом. Проверьте подключение и повторите попытку.' : 'Не удалось создать локальную комнату.'}</p>
+          {onlineMode && <button type="button" onClick={() => { setOnlineMode(false); setCreateError(null); }}
+            className="touch-target rounded-xl border border-border px-3 font-semibold text-textPrimary">{t.lobby_mode_local}</button>}
+        </div>
+      )}
 
       <form
         onSubmit={handleJoin}
