@@ -134,7 +134,7 @@ export const LobbyPage: React.FC = () => {
     } catch (error) {
       console.error('Failed to create room', error);
       setCreateError(!onlineMode ? 'local' : error instanceof RoomCreationError && error.stage === 'request' && error.status !== undefined ? 'service' : 'connection');
-      setCreateCode(error instanceof RoomCreationError ? (error.stage === 'prepare' ? 'ROOM-PREPARE' : 'ROOM-REQUEST') + (error.status ? '-' + error.status : '') : 'ROOM-LOCAL');
+      setCreateCode(error instanceof RoomCreationError ? (error.stage === 'session' ? 'ROOM-SESSION' : error.stage === 'state' ? 'ROOM-STATE' : 'ROOM-REQUEST') + (error.status ? '-' + error.status : '') : 'ROOM-LOCAL');
       playSfx('alert', sfxEnabled);
     } finally {
       setIsSubmitting(false);

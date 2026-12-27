@@ -18,7 +18,7 @@ export class SupabaseFunctionError extends Error {
 }
 
 export class RoomCreationError extends Error {
-  constructor(readonly stage: 'prepare' | 'request', readonly status?: number) {
+  constructor(readonly stage: 'session' | 'state' | 'request', readonly status?: number) {
     super('Online room creation failed at ' + stage);
   }
 }
@@ -54,12 +54,16 @@ export class SupabaseTransport implements RoomTransport {
     hostFirmName: string
   ): Promise<GameState> {
     let uid: string;
-    let initialState: GameState;
     try {
       uid = await ensureAnonSession();
+    } catch {
+      throw new RoomCreationError('session');
+    }
+    let initialState: GameState;
+    try {
       initialState = buildInitialRoomState(settings, hostPlayerId, hostName, hostFirmName);
     } catch {
-      throw new RoomCreationError('prepare');
+      throw new RoomCreationError('state');
     }
     try {
       const data = await this.invoke<{ state: GameState }>('resolve-round', {
