@@ -9,7 +9,6 @@ import {
   YAxis
 } from 'recharts';
 import {
-  IconBook,
   IconChartBar,
   IconCoins,
   IconDomeBuilding,
@@ -17,7 +16,6 @@ import {
   IconStorefront
 } from '../../components/Icons';
 import { getEffectiveCityIndustry } from '../../data/industries';
-import { buildFirmAccountingStatements } from '../../engine/accounting';
 import { decideBotFirmMove } from '../../engine/bots';
 import { computeMarketDemand, getEffectivePrice } from '../../engine/demand';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
@@ -96,7 +94,6 @@ export const GameRoomPage: React.FC = () => {
   const [mobileMarketPanel, setMobileMarketPanel] = useState<'map' | 'chart' | 'controls'>('map');
   const [isDesktopLayout, setIsDesktopLayout] = useState(false);
   const [marketTicks, setMarketTicks] = useState<LiveMarketTick[]>([]);
-  const [quizAnswer, setQuizAnswer] = useState<string | null>(null);
   const previousGuidePanel = useRef<'map' | 'chart' | 'controls' | null>(null);
 
   useEffect(() => {
@@ -156,7 +153,6 @@ export const GameRoomPage: React.FC = () => {
       setQuality(decision.quality || 1.0);
       setDeclaredQuality(decision.declaredQuality ?? decision.quality ?? 1.0);
       setConfirmedDecision(gameState.readyPlayerIds.includes(me.id) ? { ...decision } : null);
-      setQuizAnswer(null);
     }
   }, [gameState?.currentRound, myFirm?.id, me?.id]);
 
@@ -564,11 +560,8 @@ export const GameRoomPage: React.FC = () => {
   const priceMin = Math.min(priceFloor, priceMax);
   const isDecisionWindowOpen =
     isRoundActive && !gameState.isPaused && !isRoundTimerExpired(gameState.phaseDeadlineMs);
-  const myRoundReport = latestReport?.firmReports.find((r) => r.firmId === myFirm.id);
   const ownProjectedStock =
     consumerSnapshot.firmOffers.find((offer) => offer.firm.id === myFirm.id)?.stock ?? myFirm.inventory;
-  const myStatements =
-    myRoundReport ? buildFirmAccountingStatements(myFirm, myRoundReport, city.avc) : null;
 
   const leaderboard =
     gameState.phase === 'finished'
@@ -639,29 +632,6 @@ export const GameRoomPage: React.FC = () => {
           {t.game_btn_leave_room}
         </button>
 
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-textSecondary border-t border-border pt-2">
-          <span>{t.game_policy_bar}: <strong>{t[`ruler_${gameState.policy.rulerPreset}`]}</strong></span>
-          <span>{t.game_tax_short}: <strong>{Math.round(gameState.policy.profitTaxRate * 100)}%</strong></span>
-          {(gameState.policy.salesTaxRate ?? 0) > 0 && (
-            <span>{t.game_sales_tax_short}: <strong>{Math.round((gameState.policy.salesTaxRate ?? 0) * 100)}%</strong></span>
-          )}
-          <span>
-            {t.game_ceiling_short}:{' '}
-            <strong>
-              {gameState.policy.priceCeilingEnabled && gameState.policy.priceCeiling
-                ? formatUzs(gameState.policy.priceCeiling, lang)
-                : t.game_ceiling_none}
-            </strong>
-          </span>
-          <span>{t.game_subsidy_short}: <strong>{formatUzs(gameState.policy.residentSubsidy, lang)}</strong></span>
-          <span>{t.game_trust_score}: <strong>{me.trustScore}</strong></span>
-        </div>
-
-        {currentEvent && (
-          <div className="p-2.5 rounded-xl bg-surfaceAlt border border-accent/40 text-xs font-medium">
-            {t.game_event_banner}: {lang === 'uz' ? currentEvent.titleUz : currentEvent.titleRu}
-          </div>
-        )}
       </div>
 
       {me.isBankrupt && (
@@ -924,62 +894,6 @@ export const GameRoomPage: React.FC = () => {
                   <strong>{san.targetFirmName}:</strong> {lang === 'uz' ? san.noteUz : san.noteRu}
                 </div>
               ))}
-            </div>
-          )}
-
-          {gameState.settings.learningMode && myRoundReport && myStatements && (
-            <div className="bg-surface border border-accent rounded-2xl p-4 space-y-4">
-              <div className="font-bold text-sm text-accent flex items-center gap-1.5">
-                <IconBook className="w-4 h-4" />
-                <span>{t.learn_breakdown_title}</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                <div className="p-3 rounded-xl bg-surfaceAlt border border-border">
-                  <div>{t.game_rep_elasticity}: <strong>{myRoundReport.numericalElasticity}</strong></div>
-                  <div className="text-textSecondary mt-1">{t.game_rep_best_price}: <strong>{formatUzs(myRoundReport.bestPriceEstimate, lang)}</strong> ({formatUzsCompact(myRoundReport.bestPriceExpectedProfit, lang)})</div>
-                </div>
-                <div className="p-3 rounded-xl bg-surfaceAlt border border-border sm:col-span-2">
-                  <div className="font-bold mb-1">{t.learn_quiz_title}</div>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => setQuizAnswer('correct')} className="px-2.5 py-1 rounded bg-surface border border-border hover:border-accent">
-                      {lang === 'uz' ? 'Elastiklik > 1 -> narx pasayishi tushumni oshiradi' : 'При |E| > 1 снижение цены растит выручку'}
-                    </button>
-                    <button type="button" onClick={() => setQuizAnswer('wrong')} className="px-2.5 py-1 rounded bg-surface border border-border hover:border-accent">
-                      {lang === 'uz' ? 'Narx oshishi har doim foydali' : 'Рост цены всегда растит выручку'}
-                    </button>
-                  </div>
-                  {quizAnswer && (
-                    <div className={`mt-1.5 font-semibold ${quizAnswer === 'correct' ? 'text-success' : 'text-warning'}`}>
-                      {quizAnswer === 'correct' ? t.learn_quiz_correct : t.learn_quiz_wrong}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="font-bold text-xs">{t.learn_statements_title}</div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-surfaceAlt border border-border space-y-1">
-                    <div className="font-bold text-accent">{t.learn_pnl}</div>
-                    <div>{t.game_rep_rev}: {formatUzsCompact(myStatements.pnl.revenue, lang)}</div>
-                    <div>{t.game_sales_tax_short}: {formatUzsCompact(myStatements.pnl.salesTax, lang)}</div>
-                    <div>{t.game_est_raw}: {formatUzsCompact(myStatements.pnl.rawMaterialCost, lang)}</div>
-                    <div>{t.game_rep_net}: <strong>{formatUzsCompact(myStatements.pnl.netProfit, lang)}</strong></div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-surfaceAlt border border-border space-y-1">
-                    <div className="font-bold text-accent">{t.learn_cashflow}</div>
-                    <div>{lang === 'uz' ? 'Tushum' : 'Поступления'}: {formatUzsCompact(myStatements.cashFlow.operatingCashIn, lang)}</div>
-                    <div>{lang === 'uz' ? 'Chiqim' : 'Расходы'}: {formatUzsCompact(myStatements.cashFlow.operatingCashOut + myStatements.cashFlow.taxesAndBankOut, lang)}</div>
-                    <div>{lang === 'uz' ? 'Yakuniy pul' : 'Деньги на конец'}: <strong>{formatUzsCompact(myStatements.cashFlow.endingCash, lang)}</strong></div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-surfaceAlt border border-border space-y-1">
-                    <div className="font-bold text-accent">{t.learn_balance}</div>
-                    <div>{lang === 'uz' ? 'Aktivlar' : 'Активы'}: {formatUzsCompact(myStatements.balanceSheet.totalAssets, lang)}</div>
-                    <div>{lang === 'uz' ? 'Majburiyatlar' : 'Обязательства'}: {formatUzsCompact(myStatements.balanceSheet.totalLiabilities, lang)}</div>
-                    <div>{lang === 'uz' ? 'Kapital' : 'Капитал'}: <strong>{formatUzsCompact(myStatements.balanceSheet.ownerEquity, lang)}</strong></div>
-                  </div>
-                </div>
-              </div>
             </div>
           )}
 
