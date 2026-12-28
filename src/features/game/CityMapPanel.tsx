@@ -961,7 +961,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
                 }}
                 aria-label={`${offer.firm.name}, ${isBankrupt ? t.game_map_bankrupt : formatUzs(offer.effectivePrice, lang)}`}
                 style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                className={`firm-map-card absolute -translate-x-1/2 -translate-y-1/4 min-h-[44px] w-[124px] rounded-lg border px-1.5 py-1 text-left shadow-sm backdrop-blur-sm transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
+                className={`firm-map-card absolute -translate-x-1/2 -translate-y-1/4 min-h-[44px] w-[124px] rounded-lg border px-1.5 py-1 text-left shadow-sm backdrop-blur-[1px] transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
                   isSelected
                     ? 'z-20 border-accent ring-2 ring-accent/40'
                     : offer.isOwn

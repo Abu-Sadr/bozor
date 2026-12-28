@@ -91,7 +91,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 }
 input[type='range'] { touch-action: pan-y; }
 .city-decoration { pointer-events: none; }
-.firm-map-card { background: var(--color-surface); background: color-mix(in srgb, var(--color-surface) 94%, transparent); color: var(--color-text-primary); border-color: var(--color-border); }
+.firm-map-card { background: var(--color-surface); background: color-mix(in srgb, var(--color-surface) 60%, transparent); color: var(--color-text-primary); border-color: var(--color-border); }
 
 .touch-target {
   min-height: 44px;
