@@ -23,7 +23,7 @@ export const App: React.FC = () => {
   const handleHostMessage = useAppStore((s) => s.handleHostMessage);
   const lastActionError = useAppStore((s) => s.lastActionError);
   const clearActionError = useAppStore((s) => s.clearActionError);
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -62,12 +62,16 @@ export const App: React.FC = () => {
   return (
     <>
       <Layout roomOverlayOpen={roomOverlayOpen} roomContent={roomContent}>
-        {lastActionError === 'online_action_failed' && (
+        {(lastActionError === 'online_action_failed' || lastActionError === 'room_leave_unconfirmed') && (
           <div
             role="alert"
             className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-danger p-3 text-sm text-danger"
           >
-            <span>{t.online_action_failed}</span>
+            <span>{lastActionError === 'room_leave_unconfirmed'
+              ? lang === 'uz'
+                ? "Siz qurilmada xonadan chiqdingiz, ammo server chiqishni tasdiqlamadi. Boshqa o'yinchilar sizni hali ko'rishi mumkin."
+                : 'Вы вышли из комнаты на этом устройстве, но сервер не подтвердил выход. Другие игроки могут ещё видеть вас в комнате.'
+              : t.online_action_failed}</span>
             <button type="button" onClick={clearActionError} className="shrink-0 underline">
               {t.common_close}
             </button>

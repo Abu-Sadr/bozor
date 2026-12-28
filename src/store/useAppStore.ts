@@ -478,6 +478,7 @@ export const useAppStore = create<AppStoreState>()(
       },
 
       handleTransportSync: (state) => {
+        if (get().gameState?.settings.roomCode !== state.settings.roomCode) return;
         set({
           gameState: {
             ...state,
@@ -487,6 +488,7 @@ export const useAppStore = create<AppStoreState>()(
       },
 
       handleTransportError: () => {
+        if (!get().gameState) return;
         set({ lastActionError: 'online_action_failed' });
       },
 
@@ -1222,30 +1224,36 @@ export const useAppStore = create<AppStoreState>()(
         const gs = get().gameState;
         const pid = get().localPlayerId;
         const me = gs?.players.find((player) => player.id === pid);
+        const exitLocally = () => set({
+          route: 'home',
+          baseRoute: 'home',
+          roomOverlayOpen: false,
+          gameState: null,
+          appliedToTurnDecision: null,
+          lastActionError: null
+        });
         if (!gs || !me || me.isBot) {
-          set({
-            route: 'home',
-            baseRoute: 'home',
-            roomOverlayOpen: false,
-            gameState: null,
-            appliedToTurnDecision: null,
-            lastActionError: null
-          });
+          exitLocally();
           return;
         }
 
         if (get().onlineMode && isSupabaseConfigured) {
+          const transport = getActiveTransport(true);
+          // Close the local room immediately, even if the server is unreachable.
+          exitLocally();
           try {
-            await getActiveTransport(true).sendMessage({
+            await transport.sendMessage({
               type: 'LEAVE_ROOM',
               roomCode: gs.settings.roomCode,
               playerId: pid
             });
           } catch {
-            set({ lastActionError: 'online_action_failed' });
-            return;
+            if (!get().gameState) set({ lastActionError: 'room_leave_unconfirmed' });
           }
-        } else if (!me.isHost) {
+          return;
+        }
+
+        if (!me.isHost) {
           await localTransport.sendMessage({
             type: 'LEAVE_ROOM',
             roomCode: gs.settings.roomCode,
@@ -1255,15 +1263,7 @@ export const useAppStore = create<AppStoreState>()(
           const updated = markPlayerLeftRoom(gs, pid);
           localTransport.broadcastState(updated);
         }
-
-        set({
-          route: 'home',
-          baseRoute: 'home',
-          roomOverlayOpen: false,
-          gameState: null,
-          appliedToTurnDecision: null,
-          lastActionError: null
-        });
+        exitLocally();
       },
 
       sendDirectMessage: (recipientId, text) => {
