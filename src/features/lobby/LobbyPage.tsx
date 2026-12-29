@@ -20,6 +20,8 @@ import { useAppStore } from '../../store/useAppStore';
 import { isSupabaseConfigured } from '../../transport/supabaseClient';
 import { RoomCreationError } from '../../transport/supabaseTransport';
 import { playSfx } from '../../utils/sfx';
+import { ProfileCard } from './ProfileCard';
+import { loadProfile, saveProfile, type Profile } from './playerProfile';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -41,7 +43,17 @@ export const LobbyPage: React.FC = () => {
   const createGameRoom = useAppStore((s) => s.createGameRoom);
   const joinGameRoom = useAppStore((s) => s.joinGameRoom);
 
-  const [playerName, setPlayerName] = useState('Sardor');
+  const [profile, setProfile] = useState(loadProfile);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showQuick, setShowQuick] = useState(false);
+  const [showJoin, setShowJoin] = useState(false);
+  const playerName = profile.name;
+  const updateProfile = (next: Profile) => {
+    // историю берём из хранилища, чтобы не затереть свежий результат
+    const merged = { ...next, history: loadProfile().history };
+    setProfile(merged);
+    saveProfile(merged);
+  };
   const [firmName, setFirmName] = useState(lang === 'uz' ? 'Baraka Bozor' : 'Барака Бозор');
   const [cityId, setCityId] = useState<CityId>('tashkent');
   const [industryId, setIndustryId] = useState<IndustryId>('bakery');
@@ -168,16 +180,16 @@ export const LobbyPage: React.FC = () => {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="bg-surface border border-border rounded-2xl p-4">
-        <h1 className="text-lg sm:text-xl font-bold flex items-center gap-2">
-          <IconDomeBuilding className="w-5 h-5 text-accent" />
-          <span>{t.lobby_title}</span>
-        </h1>
-        <p className="text-xs sm:text-sm text-textSecondary mt-1">{t.lobby_subtitle}</p>
-      </div>
-
+  if (showCreate) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => { setShowCreate(false); window.scrollTo(0, 0); }}
+          className="touch-target rounded-xl border border-border bg-surface px-4 text-sm font-semibold"
+        >
+          ← {lang === 'uz' ? 'Orqaga' : 'Назад'}
+        </button>
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
         <div className="text-xs font-bold text-textSecondary">{t.lobby_transport_mode}</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -210,18 +222,9 @@ export const LobbyPage: React.FC = () => {
         )}
       </div>
 
+
       <form onSubmit={handleCreate} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface border border-border rounded-2xl p-4">
-          <label className="text-xs font-medium text-textSecondary">
-            {t.lobby_player_name}
-            <input
-              type="text"
-              value={playerName}
-              onChange={(e) => setPlayerName(e.target.value)}
-              maxLength={24}
-              className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
-            />
-          </label>
+        <div className="bg-surface border border-border rounded-2xl p-4">
           <label className="text-xs font-medium text-textSecondary">
             {t.lobby_firm_name}
             <input
@@ -442,6 +445,104 @@ export const LobbyPage: React.FC = () => {
             className="touch-target rounded-xl border border-border px-3 font-semibold text-textPrimary">{t.lobby_mode_local}</button>}
         </div>
       )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-surface border border-border rounded-2xl p-4">
+        <h1 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+          <IconDomeBuilding className="w-5 h-5 text-accent" />
+          <span>{t.lobby_title}</span>
+        </h1>
+        <p className="text-xs sm:text-sm text-textSecondary mt-1">{t.lobby_subtitle}</p>
+      </div>
+
+      <ProfileCard profile={profile} onChange={updateProfile} />
+
+      <button
+        type="button"
+        aria-expanded={showQuick}
+        onClick={() => setShowQuick(!showQuick)}
+        className="w-full touch-target flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm font-semibold"
+      >
+        <span>{t[`city_${cityId}`]} · {lang === 'uz' ? 'firmalar' : 'фирм'}: {firmCount} · {lang === 'uz' ? 'raundlar' : 'раундов'}: {totalRounds}</span>
+        <span className="text-accent">{showQuick ? '∧' : '∨'}</span>
+      </button>
+      {showQuick && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface border border-border rounded-2xl p-4">
+          <label className="text-xs font-medium text-textSecondary">
+            {t.lobby_choose_city}
+            <select value={cityId} onChange={(e) => setCityId(e.target.value as CityId)} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
+              {CITY_LIST.map((c) => <option key={c.id} value={c.id}>{t[`city_${c.id}`]}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-textSecondary">
+            {t.lobby_firms_count}
+            <select value={firmCount} onChange={(e) => setFirmCount(Number(e.target.value) as FirmCountOption)} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
+              {[4, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-textSecondary">
+            {t.lobby_rounds}
+            <select value={totalRounds} onChange={(e) => setTotalRounds(Number(e.target.value) as TotalRoundsOption)} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
+              {TOTAL_ROUNDS_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+
+
+
+      <button
+        type="button"
+        onClick={() => { playSfx('click', sfxEnabled); setCreateError(null); setShowCreate(true); window.scrollTo(0, 0); }}
+        className="w-full touch-target px-5 py-3 rounded-2xl bg-accent hover:bg-accentHover text-accentText font-bold text-base shadow-sm"
+      >
+        {lang === 'uz' ? 'Boshlash' : 'Начать'}
+      </button>
+
+      <button
+        type="button"
+        aria-expanded={showJoin}
+        onClick={() => setShowJoin(!showJoin)}
+        className="w-full touch-target px-5 py-3 rounded-2xl border border-accent text-accent font-semibold text-sm"
+      >
+        {t.lobby_join_title}
+      </button>
+      {showJoin && <>
+      <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
+        <div className="text-xs font-bold text-textSecondary">{t.lobby_transport_mode}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlineMode(false)}
+            className={`touch-target px-3 py-2 rounded-xl border text-xs font-semibold ${
+              !onlineMode
+                ? 'bg-accent text-accentText border-accent'
+                : 'bg-surfaceAlt border-border text-textPrimary'
+            }`}
+          >
+            {t.lobby_mode_local}
+          </button>
+          <button
+            type="button"
+            disabled={!isSupabaseConfigured}
+            onClick={() => setOnlineMode(true)}
+            className={`touch-target px-3 py-2 rounded-xl border text-xs font-semibold disabled:opacity-45 ${
+              onlineMode && isSupabaseConfigured
+                ? 'bg-accent text-accentText border-accent'
+                : 'bg-surfaceAlt border-border text-textPrimary'
+            }`}
+          >
+            {t.lobby_mode_online}
+          </button>
+        </div>
+        {!isSupabaseConfigured && (
+          <p className="text-[11px] text-textSecondary">{t.lobby_online_unconfigured}</p>
+        )}
+      </div>
 
       <form
         onSubmit={handleJoin}
@@ -472,6 +573,7 @@ export const LobbyPage: React.FC = () => {
           </p>
         )}
       </form>
+      </>}
     </div>
   );
 };
