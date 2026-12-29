@@ -284,6 +284,17 @@ export interface TranslationDict {
   profile_record: string;
   profile_mvp: string;
   profile_recent_games: string;
+  profile_rank_badge: string;
+  profile_rank_1: string;
+  profile_rank_2: string;
+  profile_rank_3: string;
+  profile_rank_4: string;
+  profile_rank_5: string;
+  profile_next_rank: string;
+  profile_max_rank: string;
+  profile_win_rate_hint: string;
+  profile_mvp_hint: string;
+  profile_place_short: string;
 
   game_no_room: string;
   game_go_lobby: string;

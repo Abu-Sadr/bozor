@@ -322,6 +322,17 @@ export const uz: TranslationDict = {
   profile_record: 'Rekord',
   profile_mvp: 'MVP',
   profile_recent_games: "So'nggi o'yinlar",
+  profile_rank_badge: '{level}-daraja', // TODO: проверить носителем
+  profile_rank_1: 'Boshlovchi savdogar', // TODO: проверить носителем
+  profile_rank_2: 'Savdogar', // TODO: проверить носителем
+  profile_rank_3: 'Tadbirkor', // TODO: проверить носителем
+  profile_rank_4: 'Tajribali savdogar', // TODO: проверить носителем
+  profile_rank_5: 'Bozor ustasi', // TODO: проверить носителем
+  profile_next_rank: 'Keyingi daraja', // TODO: проверить носителем
+  profile_max_rank: 'Eng yuqori darajaga erishildi', // TODO: проверить носителем
+  profile_win_rate_hint: 'Partiyada eng yaxshi 50%', // TODO: проверить носителем
+  profile_mvp_hint: "1-o'rin", // TODO: проверить носителем
+  profile_place_short: "o'rin", // TODO: проверить носителем
 
   game_no_room: 'Faol xona tanlanmagan.',
   game_go_lobby: "Shahar tanlashga o'tish",
