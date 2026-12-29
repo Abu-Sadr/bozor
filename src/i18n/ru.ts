@@ -319,6 +319,7 @@ export const ru: TranslationDict = {
   profile_games: 'Игры',
   profile_win_rate: '% побед',
   profile_record: 'Рекорд',
+  profile_mvp: 'MVP',
   profile_recent_games: 'Последние игры',
 
   game_no_room: 'Активная комната не выбрана.',

@@ -10,7 +10,7 @@ import {
   YAxis
 } from 'recharts';
 import { NumberInput } from '../../components/NumberInput';
-import { IconChartBar } from '../../components/Icons';
+
 import { CITY_LIST } from '../../data/cities';
 import {
   calculateBreakeven,
@@ -112,15 +112,6 @@ export const SandboxPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface border border-border rounded-2xl p-4">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold flex items-center gap-2">
-            <IconChartBar className="w-5 h-5 text-accent" />
-            <span>{t.sb_title}</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-textSecondary">{t.sb_subtitle}</p>
-        </div>
-      </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(

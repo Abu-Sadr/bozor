@@ -320,6 +320,7 @@ export const uz: TranslationDict = {
   profile_games: "O'yinlar",
   profile_win_rate: "G'alabalar %",
   profile_record: 'Rekord',
+  profile_mvp: 'MVP',
   profile_recent_games: "So'nggi o'yinlar",
 
   game_no_room: 'Faol xona tanlanmagan.',

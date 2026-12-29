@@ -282,6 +282,7 @@ export interface TranslationDict {
   profile_games: string;
   profile_win_rate: string;
   profile_record: string;
+  profile_mvp: string;
   profile_recent_games: string;
 
   game_no_room: string;

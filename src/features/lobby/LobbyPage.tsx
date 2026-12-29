@@ -42,7 +42,6 @@ export const LobbyPage: React.FC = () => {
 
   const [profile, setProfile] = useState(loadProfile);
   const [showCreate, setShowCreate] = useState(false);
-  const [showQuick, setShowQuick] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
   const playerName = profile.name;
   const updateProfile = (next: Profile) => {
@@ -416,39 +415,7 @@ export const LobbyPage: React.FC = () => {
     <div className="space-y-4">
       <ProfileCard profile={profile} onChange={updateProfile} />
 
-      <button
-        type="button"
-        aria-expanded={showQuick}
-        onClick={() => setShowQuick(!showQuick)}
-        className="w-full touch-target flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm font-semibold"
-      >
-        <span>{t[`city_${cityId}`]} · {lang === 'uz' ? 'firmalar' : 'фирм'}: {firmCount} · {lang === 'uz' ? 'raundlar' : 'раундов'}: {totalRounds}</span>
-        <svg className={`h-4 w-4 shrink-0 text-accent transition-transform ${showQuick ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {showQuick && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface border border-border rounded-2xl p-4">
-          <label className="text-xs font-medium text-textSecondary">
-            {t.lobby_choose_city}
-            <select value={cityId} onChange={(e) => setCityId(e.target.value as CityId)} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
-              {CITY_LIST.map((c) => <option key={c.id} value={c.id}>{t[`city_${c.id}`]}</option>)}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-textSecondary">
-            {t.lobby_firms_count}
-            <select value={firmCount} onChange={(e) => setFirmCount(Number(e.target.value) as FirmCountOption)} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
-              {[4, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-          <label className="text-xs font-medium text-textSecondary">
-            {t.lobby_rounds}
-            <select value={totalRounds} onChange={(e) => setTotalRounds(Number(e.target.value) as TotalRoundsOption)} className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary">
-              {TOTAL_ROUNDS_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-        </div>
-      )}
+      
 
 
 
