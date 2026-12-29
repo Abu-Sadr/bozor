@@ -119,13 +119,6 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
               <span className="truncate">{t.badge_certified}</span>
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => setEditingName(true)}
-            className="mt-0.5 inline-flex min-h-[36px] items-center text-xs font-semibold text-accent"
-          >
-            {t.profile_rename}
-          </button>
         </div>
         {profile.avatar && (
           <button
