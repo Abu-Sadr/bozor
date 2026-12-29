@@ -5,13 +5,18 @@ export interface GameRecord { id: string; date: string; score: number; place: nu
 export interface Profile { name: string; avatar: string; history: GameRecord[] }
 
 const KEY = 'bozor-player-profile';
-export const AVATARS = ['🧑‍💼', '👩‍💼', '🧑‍🍳', '👨‍🌾', '🧕', '🧔'];
 
 export function loadProfile(): Profile {
-  const empty: Profile = { name: 'Sardor', avatar: AVATARS[0], history: [] };
+  const empty: Profile = { name: 'Sardor', avatar: '', history: [] };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Profile>;
-    return { ...empty, ...saved, history: Array.isArray(saved.history) ? saved.history : [] };
+    return {
+      ...empty,
+      ...saved,
+      name: typeof saved.name === 'string' ? saved.name : empty.name,
+      avatar: typeof saved.avatar === 'string' && saved.avatar.startsWith('data:image/') ? saved.avatar : '',
+      history: Array.isArray(saved.history) ? saved.history : []
+    };
   } catch {
     return empty;
   }

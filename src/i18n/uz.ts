@@ -312,6 +312,15 @@ export const uz: TranslationDict = {
   lobby_active_room_desc:
     "Faol o'yin davomida yangi xona yaratish yoki boshqasiga kirish mumkin emas. O'yinga qayting yoki joriy xonadan chiqing.",
   lobby_return_to_game: "O'yinga qaytish",
+  profile_name: 'Ismingiz',
+  profile_newbie: "Yangi o'yinchi",
+  profile_rename: "Ismni o'zgartirish",
+  profile_change_avatar: 'Profil rasmini yuklash',
+  profile_reset_avatar: 'Rasmni tiklash',
+  profile_games: "O'yinlar",
+  profile_win_rate: "G'alabalar %",
+  profile_record: 'Rekord',
+  profile_recent_games: "So'nggi o'yinlar",
 
   game_no_room: 'Faol xona tanlanmagan.',
   game_go_lobby: "Shahar tanlashga o'tish",

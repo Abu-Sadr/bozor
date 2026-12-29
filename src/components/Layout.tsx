@@ -96,19 +96,23 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
                 <div className="text-xs text-textSecondary hidden sm:block truncate">{t.appSubtitle}</div>
               </div>
             </button>
-            {gameState && (
-              <button
-                type="button"
-                onClick={() => handleNav('game')}
-                className="touch-target px-2.5 py-1 rounded-lg bg-accentSoft text-accentSoftText border border-border hover:border-accent text-xs font-bold shrink-0"
-                title={t.lobby_return_to_game}
-              >
+            {gameState && route === 'game' && (
+              <span className="rounded-lg border border-border bg-accentSoft px-2.5 py-1 text-xs font-bold text-accentSoftText">
                 {gameState.settings.roomCode}
-              </button>
+              </span>
             )}
           </div>
 
           <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
+            {gameState && route !== 'game' && (
+              <button
+                type="button"
+                onClick={() => handleNav('game')}
+                className="touch-target min-h-[40px] rounded-xl border border-accent bg-accent px-2.5 text-[11px] font-bold text-accentText hover:bg-accentHover sm:px-3 sm:text-xs"
+              >
+                {t.lobby_return_to_game}
+              </button>
+            )}
             <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} title={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt hover:border-accent">
               <IconGear className="h-5 w-5" />
             </button>

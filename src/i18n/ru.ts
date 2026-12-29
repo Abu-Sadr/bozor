@@ -311,6 +311,15 @@ export const ru: TranslationDict = {
   lobby_active_room_desc:
     'Создание или вход в новую комнату недоступны во время активной сессии. Вернитесь в игру или выйдите из текущей комнаты.',
   lobby_return_to_game: 'Вернуться в игру',
+  profile_name: 'Ваше имя',
+  profile_newbie: 'Новичок',
+  profile_rename: 'Изменить имя',
+  profile_change_avatar: 'Загрузить фото профиля',
+  profile_reset_avatar: 'Сбросить фото',
+  profile_games: 'Игры',
+  profile_win_rate: '% побед',
+  profile_record: 'Рекорд',
+  profile_recent_games: 'Последние игры',
 
   game_no_room: 'Активная комната не выбрана.',
   game_go_lobby: 'Перейти в выбор города',

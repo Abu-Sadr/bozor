@@ -274,6 +274,15 @@ export interface TranslationDict {
   lobby_active_room_title: string;
   lobby_active_room_desc: string;
   lobby_return_to_game: string;
+  profile_name: string;
+  profile_newbie: string;
+  profile_rename: string;
+  profile_change_avatar: string;
+  profile_reset_avatar: string;
+  profile_games: string;
+  profile_win_rate: string;
+  profile_record: string;
+  profile_recent_games: string;
 
   game_no_room: string;
   game_go_lobby: string;

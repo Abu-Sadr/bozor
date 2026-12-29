@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { IconDomeBuilding, IconStorefront } from '../../components/Icons';
+import { IconStorefront } from '../../components/Icons';
 import { LOBBY_CASES, LOBBY_CASE_LIST, type CaseId } from '../../data/cases';
 import { CITY_LIST } from '../../data/cities';
 import { INDUSTRY_LIST, getEffectiveCityIndustry } from '../../data/industries';
@@ -35,9 +35,6 @@ function generateRoomCode(): string {
 export const LobbyPage: React.FC = () => {
   const { t, lang } = useTranslation();
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
-  const gameState = useAppStore((s) => s.gameState);
-  const setRoute = useAppStore((s) => s.setRoute);
-  const leaveRoom = useAppStore((s) => s.leaveRoom);
   const onlineMode = useAppStore((s) => s.onlineMode);
   const setOnlineMode = useAppStore((s) => s.setOnlineMode);
   const createGameRoom = useAppStore((s) => s.createGameRoom);
@@ -71,40 +68,6 @@ export const LobbyPage: React.FC = () => {
   const [createError, setCreateError] = useState<'service' | 'connection' | 'local' | null>(null);
   const [createCode, setCreateCode] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (gameState) {
-    return (
-      <div className="max-w-lg mx-auto bg-surface border border-border rounded-2xl p-6 text-center space-y-4">
-        <div className="font-bold text-lg flex items-center justify-center gap-2">
-          <IconDomeBuilding className="w-5 h-5 text-accent" />
-          <span>{t.lobby_active_room_title.replace('{code}', gameState.settings.roomCode)}</span>
-        </div>
-        <p className="text-xs sm:text-sm text-textSecondary">{t.lobby_active_room_desc}</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              playSfx('click', sfxEnabled);
-              setRoute('game');
-            }}
-            className="touch-target px-4 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-accentText font-semibold text-sm"
-          >
-            {t.lobby_return_to_game}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playSfx('click', sfxEnabled);
-              void leaveRoom();
-            }}
-            className="touch-target px-4 py-2.5 rounded-xl border border-danger text-danger font-semibold text-sm hover:bg-surfaceAlt"
-          >
-            {t.game_btn_leave_room}
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   const selectedCase = LOBBY_CASES[caseId];
 
@@ -451,14 +414,6 @@ export const LobbyPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-surface border border-border rounded-2xl p-4">
-        <h1 className="text-lg sm:text-xl font-bold flex items-center gap-2">
-          <IconDomeBuilding className="w-5 h-5 text-accent" />
-          <span>{t.lobby_title}</span>
-        </h1>
-        <p className="text-xs sm:text-sm text-textSecondary mt-1">{t.lobby_subtitle}</p>
-      </div>
-
       <ProfileCard profile={profile} onChange={updateProfile} />
 
       <button
@@ -468,7 +423,9 @@ export const LobbyPage: React.FC = () => {
         className="w-full touch-target flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm font-semibold"
       >
         <span>{t[`city_${cityId}`]} · {lang === 'uz' ? 'firmalar' : 'фирм'}: {firmCount} · {lang === 'uz' ? 'raundlar' : 'раундов'}: {totalRounds}</span>
-        <span className="text-accent">{showQuick ? '∧' : '∨'}</span>
+        <svg className={`h-4 w-4 shrink-0 text-accent transition-transform ${showQuick ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
       {showQuick && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface border border-border rounded-2xl p-4">
@@ -498,7 +455,7 @@ export const LobbyPage: React.FC = () => {
       <button
         type="button"
         onClick={() => { playSfx('click', sfxEnabled); setCreateError(null); setShowCreate(true); window.scrollTo(0, 0); }}
-        className="w-full touch-target px-5 py-3 rounded-2xl bg-accent hover:bg-accentHover text-accentText font-bold text-base shadow-sm"
+        className="w-full min-h-[52px] touch-target px-5 py-3 rounded-2xl bg-accent hover:bg-accentHover text-accentText font-bold text-base shadow-sm"
       >
         {lang === 'uz' ? 'Boshlash' : 'Начать'}
       </button>
@@ -507,7 +464,7 @@ export const LobbyPage: React.FC = () => {
         type="button"
         aria-expanded={showJoin}
         onClick={() => setShowJoin(!showJoin)}
-        className="w-full touch-target px-5 py-3 rounded-2xl border border-accent text-accent font-semibold text-sm"
+        className="w-full min-h-[52px] touch-target px-5 py-3 rounded-2xl border border-accent text-accent font-bold text-base hover:bg-surfaceAlt"
       >
         {t.lobby_join_title}
       </button>
@@ -548,7 +505,6 @@ export const LobbyPage: React.FC = () => {
         onSubmit={handleJoin}
         className="bg-surface border border-border rounded-2xl p-4 space-y-3"
       >
-        <h2 className="font-bold text-sm">{t.lobby_join_title}</h2>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             type="text"
