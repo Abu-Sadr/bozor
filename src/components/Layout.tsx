@@ -21,10 +21,10 @@ interface LayoutProps {
 }
 
 export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = false, roomContent }) => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const route = useAppStore((s) => s.route);
   const setRoute = useAppStore((s) => s.setRoute);
-  const setRoomOverlayOpen = useAppStore((s) => s.setRoomOverlayOpen);
+  const leaveRoom = useAppStore((s) => s.leaveRoom);
   const sfxEnabled = useAppStore((s) => s.sfxEnabled);
   const gameState = useAppStore((s) => s.gameState);
   const localPlayerId = useAppStore((s) => s.localPlayerId);
@@ -38,11 +38,10 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || guideOpen) return;
       if (settingsOpen) setSettingsOpen(false);
-      else if (roomOverlayOpen) setRoomOverlayOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, guideOpen, roomOverlayOpen, setRoomOverlayOpen]);
+  }, [settingsOpen, guideOpen]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -104,15 +103,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
           </div>
 
           <div className="ml-auto flex shrink-0 items-center justify-end gap-1.5">
-            {gameState && route !== 'game' && (
-              <button
-                type="button"
-                onClick={() => handleNav('game')}
-                className="touch-target min-h-[40px] rounded-xl border border-accent bg-accent px-2.5 text-[11px] font-bold text-accentText hover:bg-accentHover sm:px-3 sm:text-xs"
-              >
-                {t.lobby_return_to_game}
-              </button>
-            )}
             <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} title={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt hover:border-accent">
               <IconGear className="h-5 w-5" />
             </button>
@@ -179,9 +169,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, roomOverlayOpen = fals
           <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-surface px-3 sm:px-6">
             <div className="font-bold">{gameState.settings.roomCode}</div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              <button type="button" onClick={() => setRoomOverlayOpen(false)} className="touch-target min-h-[44px] rounded-xl border border-border px-3 text-sm font-semibold">
-                {t.common_close}
-              </button>
+              <button type="button" onClick={() => { void leaveRoom(); }} className="touch-target min-h-[44px] rounded-xl bg-red-600 px-3 text-sm font-bold text-white hover:bg-red-700">{lang === 'uz' ? 'Chiqish' : 'Выйти'}</button>
               <button type="button" onClick={() => setSettingsOpen(true)} aria-label={t.nav_settings} title={t.nav_settings} className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt">
                 <IconGear className="h-5 w-5" />
               </button>
