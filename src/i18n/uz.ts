@@ -111,7 +111,7 @@ export const uz: TranslationDict = {
   sb_library_language_note: "Qo'llanma matni rus tilida.",
   sb_library_loading: "Qo'llanma yuklanmoqda…",
   sb_library_theory: "Qo'llanma: nazariya",
-  sb_library_exam_bank: 'Imtihon topshiriqlari (25)',
+  sb_library_exam_bank: 'Masalalar',
   sb_library_tickets: 'Namunaviy biletlar',
   sb_city_label: 'Talab uchun shahar',
   sb_fc_label: 'Doimiy xarajatlar (FC)',

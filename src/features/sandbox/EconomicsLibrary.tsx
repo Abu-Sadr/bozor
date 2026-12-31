@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import handbookMarkdown from '../../../docs/ECONOMICS_TEXTBOOK_AND_EXAM.md?raw';
+import problemCollectionMarkdown from '../../../docs/ECONOMICS_100_PROBLEMS.md?raw';
 import { useTranslation } from '../../i18n/useTranslation';
 
 type LibrarySection = 'theory' | 'exams' | 'tickets';
@@ -205,7 +206,7 @@ export function renderHandbook(markdown: string): string {
 export const EconomicsLibrary: React.FC = () => {
   const { t } = useTranslation();
   const [section, setSection] = useState<LibrarySection>('exams');
-  const sections = useMemo(() => splitHandbookSections(handbookMarkdown), []);
+  const sections = useMemo(() => ({ ...splitHandbookSections(handbookMarkdown), exams: problemCollectionMarkdown }), []);
   const html = useMemo(() => renderHandbook(sections[section]), [sections, section]);
   const tabs: { id: LibrarySection; label: string }[] = [
     { id: 'theory', label: t.sb_library_theory },

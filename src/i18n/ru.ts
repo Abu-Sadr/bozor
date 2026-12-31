@@ -110,7 +110,7 @@ export const ru: TranslationDict = {
   sb_library_language_note: 'Материал пособия представлен на русском языке.',
   sb_library_loading: 'Загрузка пособия…',
   sb_library_theory: 'Пособие: теория',
-  sb_library_exam_bank: 'Экзаменационные задания (25)',
+  sb_library_exam_bank: 'Задачи',
   sb_library_tickets: 'Демонстрационные билеты',
   sb_city_label: 'Город для спроса',
   sb_fc_label: 'Постоянные издержки (FC)',
