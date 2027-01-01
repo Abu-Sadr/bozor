@@ -423,6 +423,8 @@ export type GamePhase = 'lobby' | 'business' | 'consumer' | 'report' | 'finished
 
 export interface RoomSettings {
   roomCode: string;
+  roomName?: string;
+  isPublic?: boolean;
   cityId: CityId;
   industryId: IndustryId;
   caseId?: CaseId;

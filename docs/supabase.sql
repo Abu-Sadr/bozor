@@ -4,6 +4,8 @@
 create table if not exists public.rooms (
   id uuid primary key default gen_random_uuid(),
   room_code text unique not null,
+  room_name text not null default 'Рынок',
+  is_public boolean not null default true,
   city_id text not null check (city_id in ('tashkent', 'samarkand', 'bukhara', 'fergana')),
   industry_id text not null default 'bakery',
   case_id text not null default 'free_market',
@@ -20,6 +22,9 @@ create table if not exists public.rooms (
   state_version int not null default 0,
   created_at timestamptz not null default now()
 );
+
+alter table public.rooms add column if not exists room_name text not null default 'Рынок';
+alter table public.rooms add column if not exists is_public boolean not null default true;
 
 alter table public.rooms
   add column if not exists state_version int not null default 0;

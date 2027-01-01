@@ -20,6 +20,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { isSupabaseConfigured } from '../../transport/supabaseClient';
 import { RoomCreationError } from '../../transport/supabaseTransport';
 import { playSfx } from '../../utils/sfx';
+import { validateDisplayName } from '../../utils/nameFilter';
 import { ProfileCard } from './ProfileCard';
 import { loadProfile, saveProfile, type Profile } from './playerProfile';
 
@@ -44,13 +45,15 @@ export const LobbyPage: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
   const playerName = profile.name;
+  const [roomName, setRoomName] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
+  const [nameAlert, setNameAlert] = useState(false);
   const updateProfile = (next: Profile) => {
     // историю берём из хранилища, чтобы не затереть свежий результат
     const merged = { ...next, history: loadProfile().history };
     setProfile(merged);
     saveProfile(merged);
   };
-  const [firmName, setFirmName] = useState(lang === 'uz' ? 'Baraka Bozor' : 'Барака Бозор');
   const [cityId, setCityId] = useState<CityId>('tashkent');
   const [industryId, setIndustryId] = useState<IndustryId>('bakery');
   const [caseId, setCaseId] = useState<CaseId>('free_market');
@@ -80,6 +83,13 @@ export const LobbyPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validPlayerName = validateDisplayName(playerName, { maxLength: 24, allowEmpty: false });
+    const validRoomName = validateDisplayName(roomName, { maxLength: 40, allowEmpty: true });
+    if (!validPlayerName.ok || (onlineMode && !validRoomName.ok)) {
+      setNameAlert(true);
+      return;
+    }
+    setNameAlert(false);
     if (isSubmitting) return;
     setIsSubmitting(true);
     setCreateError(null);
@@ -88,6 +98,8 @@ export const LobbyPage: React.FC = () => {
       await createGameRoom(
         {
           roomCode: generateRoomCode(),
+          roomName: onlineMode ? ((validRoomName.ok ? validRoomName.value : '') || (lang === 'uz' ? 'Bozor' : 'Рынок')) : undefined,
+          isPublic: onlineMode ? isPublic : undefined,
           cityId,
           industryId,
           caseId,
@@ -101,8 +113,8 @@ export const LobbyPage: React.FC = () => {
           seed,
           electionsEnabled: onlineMode
         },
-        playerName.trim() || 'Sardor',
-        firmName.trim() || 'Bozor Firm'
+        validPlayerName.value,
+        validPlayerName.value
       );
       playSfx('confirm', sfxEnabled);
     } catch (error) {
@@ -117,6 +129,12 @@ export const LobbyPage: React.FC = () => {
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validPlayerName = validateDisplayName(playerName, { maxLength: 24, allowEmpty: false });
+    if (!validPlayerName.ok) {
+      setNameAlert(true);
+      return;
+    }
+    setNameAlert(false);
     if (isSubmitting) return;
     setIsSubmitting(true);
     setJoinError(null);
@@ -124,8 +142,8 @@ export const LobbyPage: React.FC = () => {
     try {
       const ok = await joinGameRoom(
         joinCode,
-        playerName.trim() || 'Guest',
-        firmName.trim() || 'Guest Bozor'
+        validPlayerName.value,
+        validPlayerName.value
       );
       if (!ok) {
         playSfx('alert', sfxEnabled);
@@ -184,21 +202,27 @@ export const LobbyPage: React.FC = () => {
         )}
       </div>
 
+      {onlineMode && <div className="bg-surface border border-border rounded-2xl p-4 space-y-3">
+        <label className="block text-xs font-semibold text-textSecondary">
+          {lang === 'uz' ? 'Xona nomi' : 'Название комнаты'}
+          <input value={roomName} onChange={(event) => setRoomName(event.target.value)} maxLength={40}
+            placeholder={lang === 'uz' ? 'Masalan: Toshkent bozori' : 'Например: Рынок Ташкента'}
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-border bg-surfaceAlt px-3 text-sm text-textPrimary" />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" aria-pressed={isPublic} onClick={() => setIsPublic(true)}
+            className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${isPublic ? 'border-accent bg-accent text-accentText' : 'border-border bg-surfaceAlt'}`}>
+            {lang === 'uz' ? 'Ochiq' : 'Открытая'}
+          </button>
+          <button type="button" aria-pressed={!isPublic} onClick={() => setIsPublic(false)}
+            className={`min-h-[44px] rounded-xl border px-3 text-sm font-semibold ${!isPublic ? 'border-accent bg-accent text-accentText' : 'border-border bg-surfaceAlt'}`}>
+            {lang === 'uz' ? 'Yopiq' : 'Закрытая'}
+          </button>
+        </div>
+      </div>}
+
 
       <form onSubmit={handleCreate} className="space-y-4">
-        <div className="bg-surface border border-border rounded-2xl p-4">
-          <label className="text-xs font-medium text-textSecondary">
-            {t.lobby_firm_name}
-            <input
-              type="text"
-              value={firmName}
-              onChange={(e) => setFirmName(e.target.value)}
-              maxLength={32}
-              className="w-full mt-1 min-h-[44px] px-3 rounded-xl border border-border bg-surfaceAlt text-sm text-textPrimary"
-            />
-          </label>
-        </div>
-
         <div className="bg-surface border border-border rounded-2xl p-4 space-y-3">
           <label className="block text-xs font-bold text-textSecondary">
             {t.lobby_choose_case}
@@ -397,6 +421,7 @@ export const LobbyPage: React.FC = () => {
           {isSubmitting ? t.lobby_working : t.lobby_create_btn}
         </button>
       </form>
+      {nameAlert && <p role="alert" className="text-sm font-semibold text-danger">{lang === 'uz' ? 'Nomni tekshirib, qayta kiriting.' : 'Проверьте имя профиля и название комнаты.'}</p>}
       {createError && (
         <div role="alert" className="space-y-2 text-xs text-danger">
           <p>{lang === 'uz'
@@ -421,7 +446,7 @@ export const LobbyPage: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => { playSfx('click', sfxEnabled); setCreateError(null); setShowCreate(true); window.scrollTo(0, 0); }}
+        onClick={() => { playSfx('click', sfxEnabled); setShowJoin(true); setShowCreate(false); window.scrollTo(0, 0); }}
         className="w-full min-h-[52px] touch-target px-5 py-3 rounded-2xl bg-accent hover:bg-accentHover text-accentText font-bold text-base shadow-sm"
       >
         {lang === 'uz' ? 'Boshlash' : 'Начать'}
@@ -429,11 +454,10 @@ export const LobbyPage: React.FC = () => {
 
       <button
         type="button"
-        aria-expanded={showJoin}
-        onClick={() => setShowJoin(!showJoin)}
+        onClick={() => { playSfx('click', sfxEnabled); setShowCreate(true); window.scrollTo(0, 0); }}
         className="w-full min-h-[52px] touch-target px-5 py-3 rounded-2xl border border-accent text-accent font-bold text-base hover:bg-surfaceAlt"
       >
-        {t.lobby_join_title}
+        {t.lobby_create_btn}
       </button>
       {showJoin && <>
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">

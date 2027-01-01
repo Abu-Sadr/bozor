@@ -108,6 +108,8 @@ Deno.serve(async (req: Request) => {
         .from('rooms')
         .insert({
           room_code: state.settings.roomCode,
+          room_name: state.settings.roomName?.trim() || state.settings.roomCode,
+          is_public: state.settings.isPublic ?? true,
           city_id: state.settings.cityId,
           industry_id: state.settings.industryId,
           case_id: state.settings.caseId ?? 'free_market',
