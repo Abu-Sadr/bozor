@@ -13,6 +13,19 @@ import type {
 
 export type { BankActionPayload } from '../engine/types';
 
+export interface PublicRoomSummary {
+  roomCode: string;
+  roomName: string;
+  cityId: string;
+  industryId: string;
+  currentRound: number;
+  totalRounds: number;
+  phase: string;
+  firmCount: number;
+  humanPlayers: number;
+  updatedAt: string;
+}
+
 export type TransportMessage =
   | { type: 'STATE_SYNC'; state: GameState }
   | { type: 'JOIN_REQUEST'; roomCode: string; playerId: string; playerName: string; firmName: string }
@@ -40,6 +53,7 @@ export type TransportMessage =
   | { type: 'TEACHER_CONTROL'; roomCode: string; isPaused?: boolean; shock?: MarketEvent | null };
 
 export interface RoomTransport {
+  listPublicRooms(): Promise<PublicRoomSummary[]>;
   createRoom(settings: RoomSettings, hostPlayerId: string, hostName: string, hostFirmName: string): Promise<GameState>;
   join(roomCode: string, playerId: string, playerName: string, firmName: string): Promise<GameState | null>;
   submitDecision(

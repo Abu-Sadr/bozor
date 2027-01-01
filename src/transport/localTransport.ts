@@ -11,7 +11,7 @@ import type {
   PlayerPurchaseOrder,
   RoomSettings
 } from '../engine/types';
-import type { RoomTransport, TransportMessage } from './types';
+import type { PublicRoomSummary, RoomTransport, TransportMessage } from './types';
 
 const ROOM_STORAGE_PREFIX = 'bozor_room_v1_';
 const CHANNEL_NAME = 'bozor_local_transport_v1';
@@ -61,6 +61,10 @@ export function migrateGameState(raw: unknown): GameState | null {
 
 export class LocalTransport implements RoomTransport {
   private channel: BroadcastChannel | null = null;
+
+  async listPublicRooms(): Promise<PublicRoomSummary[]> {
+    return [];
+  }
 
   private getChannel(): BroadcastChannel | null {
     if (typeof BroadcastChannel === 'undefined') return null;

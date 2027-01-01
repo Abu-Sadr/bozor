@@ -20,11 +20,27 @@ create table if not exists public.rooms (
   state_snapshot jsonb,
   schema_version int not null default 1,
   state_version int not null default 0,
+  updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 
 alter table public.rooms add column if not exists room_name text not null default 'Рынок';
 alter table public.rooms add column if not exists is_public boolean not null default true;
+alter table public.rooms add column if not exists updated_at timestamptz not null default now();
+create index if not exists rooms_public_updated_at_idx
+  on public.rooms (updated_at desc)
+  where is_public and phase <> 'finished';
+
+create or replace function public.touch_room_updated_at()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+drop trigger if exists rooms_touch_updated_at on public.rooms;
+create trigger rooms_touch_updated_at before update on public.rooms
+for each row execute function public.touch_room_updated_at();
 
 alter table public.rooms
   add column if not exists state_version int not null default 0;
@@ -296,6 +312,28 @@ grant select on public.deal_proposals to authenticated;
 drop policy if exists "rooms_select_member" on public.rooms;
 create policy "rooms_select_member" on public.rooms
   for select using (public.is_room_member(id));
+
+-- Public lobby metadata only; room state and player identities stay private.
+create or replace function public.list_public_rooms()
+returns table (
+  room_code text, room_name text, city_id text, industry_id text,
+  current_round int, total_rounds int, phase text, firm_count int,
+  human_players int, updated_at timestamptz
+)
+language sql stable security definer set search_path = public
+as $$
+  select r.room_code, r.room_name, r.city_id, r.industry_id,
+         r.current_round, r.total_rounds, r.phase, r.firm_count,
+         count(p.id)::int as human_players, r.updated_at
+  from public.rooms r
+  left join public.players p on p.room_id = r.id and not p.is_bot
+  where r.is_public and r.phase <> 'finished'
+  group by r.id
+  order by r.updated_at desc
+  limit 50;
+$$;
+revoke all on function public.list_public_rooms() from public;
+grant execute on function public.list_public_rooms() to anon, authenticated;
 
 drop policy if exists "players_select_member" on public.players;
 create policy "players_select_member" on public.players

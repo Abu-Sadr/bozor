@@ -9,7 +9,7 @@ import type {
 } from '../engine/types';
 import { buildInitialRoomState, migrateGameState } from './localTransport';
 import { ensureAnonSession, getSupabaseClient } from './supabaseClient';
-import type { RoomTransport, TransportMessage } from './types';
+import type { PublicRoomSummary, RoomTransport, TransportMessage } from './types';
 
 export class SupabaseFunctionError extends Error {
   constructor(functionName: string, message: string, readonly status?: number) {
@@ -24,6 +24,27 @@ export class RoomCreationError extends Error {
 }
 
 export class SupabaseTransport implements RoomTransport {
+  async listPublicRooms(): Promise<PublicRoomSummary[]> {
+    const { data, error } = await this.requireClient().rpc('list_public_rooms');
+    if (error) throw new Error(`Unable to load public rooms: ${error.message}`);
+    if (!Array.isArray(data)) return [];
+    return data.flatMap((row: Record<string, unknown>) => {
+      if (
+        typeof row.room_code !== 'string' || typeof row.room_name !== 'string' ||
+        typeof row.city_id !== 'string' || typeof row.industry_id !== 'string' ||
+        typeof row.current_round !== 'number' || typeof row.total_rounds !== 'number' ||
+        typeof row.phase !== 'string' || typeof row.firm_count !== 'number' ||
+        typeof row.human_players !== 'number' || typeof row.updated_at !== 'string'
+      ) return [];
+      return [{
+        roomCode: row.room_code, roomName: row.room_name, cityId: row.city_id,
+        industryId: row.industry_id, currentRound: row.current_round,
+        totalRounds: row.total_rounds, phase: row.phase, firmCount: row.firm_count,
+        humanPlayers: row.human_players, updatedAt: row.updated_at
+      }];
+    });
+  }
+
   private requireClient() {
     const sb = getSupabaseClient();
     if (!sb) {

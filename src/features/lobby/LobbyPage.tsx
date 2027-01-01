@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IconStorefront } from '../../components/Icons';
 import { LOBBY_CASES, LOBBY_CASE_LIST, type CaseId } from '../../data/cases';
 import { CITY_LIST } from '../../data/cities';
@@ -17,8 +17,10 @@ import type {
 } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
+import { getActiveTransport } from '../../transport';
 import { isSupabaseConfigured } from '../../transport/supabaseClient';
 import { RoomCreationError } from '../../transport/supabaseTransport';
+import type { PublicRoomSummary } from '../../transport/types';
 import { playSfx } from '../../utils/sfx';
 import { validateDisplayName } from '../../utils/nameFilter';
 import { ProfileCard } from './ProfileCard';
@@ -70,8 +72,41 @@ export const LobbyPage: React.FC = () => {
   const [createError, setCreateError] = useState<'service' | 'connection' | 'local' | null>(null);
   const [createCode, setCreateCode] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [roomsError, setRoomsError] = useState(false);
 
   const selectedCase = LOBBY_CASES[caseId];
+
+  useEffect(() => {
+    if (!showJoin || !onlineMode || !isSupabaseConfigured) return;
+    let cancelled = false;
+    let inFlight = false;
+    const refreshRooms = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      setRoomsLoading(true);
+      try {
+        const rooms = await getActiveTransport(true).listPublicRooms();
+        if (!cancelled) {
+          setPublicRooms(rooms);
+          setRoomsError(false);
+        }
+      } catch (error) {
+        console.error('Failed to load public rooms', error);
+        if (!cancelled) setRoomsError(true);
+      } finally {
+        inFlight = false;
+        if (!cancelled) setRoomsLoading(false);
+      }
+    };
+    void refreshRooms();
+    const timer = window.setInterval(() => void refreshRooms(), 12_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [showJoin, onlineMode]);
 
   const handleSelectCase = (id: CaseId) => {
     const preset = LOBBY_CASES[id];
@@ -446,7 +481,7 @@ export const LobbyPage: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => { playSfx('click', sfxEnabled); setShowJoin(true); setShowCreate(false); window.scrollTo(0, 0); }}
+        onClick={() => { playSfx('click', sfxEnabled); if (isSupabaseConfigured) setOnlineMode(true); setShowJoin(true); setShowCreate(false); window.scrollTo(0, 0); }}
         className="w-full min-h-[52px] touch-target px-5 py-3 rounded-2xl bg-accent hover:bg-accentHover text-accentText font-bold text-base shadow-sm"
       >
         {lang === 'uz' ? 'Boshlash' : 'Начать'}
@@ -460,6 +495,10 @@ export const LobbyPage: React.FC = () => {
         {t.lobby_create_btn}
       </button>
       {showJoin && <>
+      <button type="button" onClick={() => { setShowJoin(false); window.scrollTo(0, 0); }}
+        className="touch-target rounded-xl border border-border bg-surface px-4 text-sm font-semibold">
+        ← {lang === 'uz' ? 'Orqaga' : 'Назад'}
+      </button>
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
         <div className="text-xs font-bold text-textSecondary">{t.lobby_transport_mode}</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -520,6 +559,45 @@ export const LobbyPage: React.FC = () => {
           </p>
         )}
       </form>
+      {onlineMode && isSupabaseConfigured && <section className="bg-surface border border-border rounded-2xl p-4 space-y-3" aria-labelledby="public-rooms-heading">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="public-rooms-heading" className="font-bold">{lang === 'uz' ? 'Ochiq xonalar' : 'Открытые комнаты'}</h2>
+          <button type="button" disabled={roomsLoading} onClick={() => {
+            setRoomsError(false);
+            void getActiveTransport(true).listPublicRooms().then(setPublicRooms).catch((error: unknown) => {
+              console.error('Failed to load public rooms', error);
+              setRoomsError(true);
+            });
+          }} className="touch-target rounded-lg border border-border px-3 text-xs font-semibold disabled:opacity-50">
+            {lang === 'uz' ? 'Yangilash' : 'Обновить'}
+          </button>
+        </div>
+        {roomsError && <p role="alert" className="text-sm text-danger">{lang === 'uz' ? 'Xonalarni yuklab bo‘lmadi. Qayta urinib ko‘ring.' : 'Не удалось загрузить комнаты. Проверьте соединение и обновите список.'}</p>}
+        {!roomsError && publicRooms.length === 0 && <p className="text-sm text-textSecondary">
+          {roomsLoading ? t.lobby_working : lang === 'uz' ? 'Hozircha ochiq xonalar yo‘q. Kod bilan kirishingiz mumkin.' : 'Пока нет открытых комнат. Можно войти по коду.'}
+        </p>}
+        <div className="grid gap-2">
+          {publicRooms.map((room) => <button key={room.roomCode} type="button" disabled={isSubmitting}
+            onClick={() => { setJoinCode(room.roomCode); setJoinError(null); }}
+            className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${joinCode === room.roomCode ? 'border-accent bg-accent/10' : 'border-border bg-surfaceAlt hover:border-accent'}`}>
+            <span className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{room.roomName}</span>
+                <span className="mt-1 block text-xs text-textSecondary">{t[`city_${room.cityId}` as keyof typeof t] ?? room.cityId} · {t[`industry_${room.industryId}` as keyof typeof t] ?? room.industryId}</span>
+              </span>
+              <span className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1 font-mono text-xs">{room.roomCode}</span>
+            </span>
+            <span className="mt-2 block text-xs text-textSecondary">
+              {lang === 'uz' ? `${room.humanPlayers} o‘yinchi · ${room.currentRound}/${room.totalRounds} raund` : `${room.humanPlayers} игрок. · раунд ${room.currentRound}/${room.totalRounds}`}
+            </span>
+          </button>)}
+        </div>
+        {joinCode && publicRooms.some((room) => room.roomCode === joinCode) && <button type="button" disabled={isSubmitting}
+          onClick={(event) => { event.preventDefault(); void handleJoin({ preventDefault: () => undefined } as React.FormEvent); }}
+          className="w-full touch-target rounded-xl bg-accent px-4 font-bold text-accentText disabled:opacity-50">
+          {isSubmitting ? t.lobby_working : lang === 'uz' ? 'Tanlangan xonaga kirish' : 'Войти в выбранную комнату'}
+        </button>}
+      </section>}
       </>}
     </div>
   );
