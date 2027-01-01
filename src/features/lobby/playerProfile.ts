@@ -1,5 +1,6 @@
 import { computeLeaderboard } from '../../engine/round';
 import { useAppStore } from '../../store/useAppStore';
+import { validateDisplayName } from '../../utils/nameFilter';
 
 export interface GameRecord {
   id: string;
@@ -175,13 +176,13 @@ export function mergeHistory(
 }
 
 export function loadProfile(): Profile {
-  const empty: Profile = { name: 'Sardor', avatar: '', history: [] };
+  const empty: Profile = { name: 'Игрок', avatar: '', history: [] };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Profile>;
     return {
       ...empty,
       ...saved,
-      name: typeof saved.name === 'string' ? saved.name : empty.name,
+      name: typeof saved.name === 'string' && validateDisplayName(saved.name, { maxLength: 24, allowEmpty: false }).ok ? saved.name.trim() : empty.name,
       avatar: typeof saved.avatar === 'string' && saved.avatar.startsWith('data:image/') ? saved.avatar : '',
       history: Array.isArray(saved.history) ? saved.history : []
     };

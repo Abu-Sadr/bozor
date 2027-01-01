@@ -9,6 +9,7 @@ import {
   mergeHistory,
   type Profile
 } from './playerProfile';
+import { validateDisplayName } from '../../utils/nameFilter';
 
 export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) => void }> = ({
   profile,
@@ -19,6 +20,8 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
   useAppStore((s) => s.gameState?.phase);
   useAppStore((s) => s.roomOverlayOpen);
   const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(profile.name);
+  const [nameError, setNameError] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const games = mergeHistory(loadProfile().history, profile.history);
@@ -32,7 +35,17 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
   );
   const winRateDisplay = `${Number(statsData.winRate.toFixed(1))}%`;
 
-  const updateName = (name: string) => onChange({ ...profile, history: games, name });
+  const commitName = () => {
+    const result = validateDisplayName(draftName, { maxLength: 24, allowEmpty: false });
+    if (!result.ok) {
+      setDraftName(profile.name);
+      setNameError(true);
+    } else {
+      onChange({ ...profile, history: games, name: result.value });
+      setNameError(false);
+    }
+    setEditingName(false);
+  };
   const handleAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
@@ -89,20 +102,21 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
           {editingName ? (
             <input
               autoFocus
-              value={profile.name}
+              value={draftName}
               maxLength={24}
               aria-label={t.profile_name}
-              onChange={(event) => updateName(event.target.value)}
-              onBlur={() => setEditingName(false)}
+              onChange={(event) => setDraftName(event.target.value)}
+              onBlur={commitName}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === 'Escape') setEditingName(false);
+                if (event.key === 'Enter') commitName();
+                if (event.key === 'Escape') { setDraftName(profile.name); setNameError(false); setEditingName(false); }
               }}
               className="w-full min-h-[40px] rounded-xl border border-accent bg-surfaceAlt px-3 text-base font-bold text-textPrimary"
             />
           ) : (
             <button
               type="button"
-              onClick={() => setEditingName(true)}
+              onClick={() => { setDraftName(profile.name); setNameError(false); setEditingName(true); }}
               className="block max-w-full truncate text-left text-base font-bold text-textPrimary"
             >
               {displayName || t.profile_name}
@@ -114,6 +128,7 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
             </span>
             <span className="text-xs font-semibold text-textSecondary">{rankTitle}</span>
           </div>
+          {nameError && <p role="alert" className="mt-1 text-xs text-danger">{t.profile_name}: {t.lobby_request_failed}</p>}
           {certifiedEntrepreneur && (
             <div className="mt-1.5 inline-flex max-w-full items-center rounded-full border border-accent bg-surfaceAlt px-2.5 py-0.5 text-[11px] font-semibold text-textPrimary">
               <span className="truncate">{t.badge_certified}</span>
