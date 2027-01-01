@@ -10,6 +10,7 @@ import { TeacherPage } from './features/teacher/TeacherPage';
 import { useTranslation } from './i18n/useTranslation';
 import { useAppStore } from './store/useAppStore';
 import { getActiveTransport } from './transport';
+import { isSupabaseConfigured } from './transport/supabaseClient';
 
 export const App: React.FC = () => {
   const route = useAppStore((s) => s.route);
@@ -18,6 +19,7 @@ export const App: React.FC = () => {
   const theme = useAppStore((s) => s.theme);
   const onlineMode = useAppStore((s) => s.onlineMode);
   const roomCode = useAppStore((s) => s.gameState?.settings.roomCode);
+  const localPlayerId = useAppStore((s) => s.localPlayerId);
   const handleTransportSync = useAppStore((s) => s.handleTransportSync);
   const handleTransportError = useAppStore((s) => s.handleTransportError);
   const handleHostMessage = useAppStore((s) => s.handleHostMessage);
@@ -47,6 +49,28 @@ export const App: React.FC = () => {
       unsubscribe();
     };
   }, [roomCode, onlineMode, handleTransportSync, handleHostMessage, handleTransportError]);
+
+  useEffect(() => {
+    if (!roomCode || !localPlayerId || !onlineMode || !isSupabaseConfigured) return;
+    const transport = getActiveTransport(true);
+    let disposed = false;
+    const heartbeat = () => {
+      void transport.heartbeatRoom(roomCode, localPlayerId).catch((error: unknown) => {
+        if (!disposed) console.warn('Online room presence heartbeat failed', error);
+      });
+    };
+    heartbeat();
+    const timer = window.setInterval(heartbeat, 25_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') heartbeat();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [roomCode, localPlayerId, onlineMode]);
 
   const roomKey = roomCode ?? 'no-room';
   const roomContent = route === 'game'

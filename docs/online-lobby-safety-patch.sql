@@ -9,6 +9,7 @@ update public.rooms set room_name = 'Рынок' where room_name is null or btri
 update public.rooms set is_public = true where is_public is null;
 alter table public.rooms alter column room_name set default 'Рынок', alter column room_name set not null;
 alter table public.rooms alter column is_public set default true, alter column is_public set not null;
+alter table public.players add column if not exists last_seen_at timestamptz;
 
 create index if not exists rooms_public_updated_at_idx
   on public.rooms (updated_at desc)
@@ -120,12 +121,15 @@ returns table (
 language sql stable security definer set search_path = public as $$
   select r.room_code, r.room_name, r.city_id, r.industry_id, r.case_id,
          r.current_round, r.total_rounds, r.phase, r.firm_count,
-         count(p.id)::int, r.updated_at
+         count(p.id)::int, coalesce(max(p.last_seen_at), r.updated_at)
   from public.rooms r
-  left join public.players p on p.room_id = r.id and not p.is_bot and not p.is_bankrupt
+  left join public.players p on p.room_id = r.id
+    and not p.is_bot and not p.is_bankrupt
+    and p.last_seen_at >= now() - interval '90 seconds'
   where r.is_public and r.phase <> 'finished'
   group by r.id
-  order by r.updated_at desc
+  having count(p.id) > 0
+  order by coalesce(max(p.last_seen_at), r.updated_at) desc
   limit 50;
 $$;
 revoke all on function public.list_public_rooms() from public;

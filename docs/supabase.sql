@@ -161,9 +161,11 @@ create table if not exists public.players (
   sadaqa_given bigint not null default 0,
   trust_score int not null default 100,
   is_bankrupt boolean not null default false,
+  last_seen_at timestamptz,
   created_at timestamptz not null default now(),
   unique (room_id, client_player_id)
 );
+alter table public.players add column if not exists last_seen_at timestamptz;
 
 create unique index if not exists players_one_auth_user_per_room
   on public.players (room_id, auth_user_id)
@@ -430,12 +432,16 @@ language sql stable security definer set search_path = public
 as $$
   select r.room_code, r.room_name, r.city_id, r.industry_id, r.case_id,
          r.current_round, r.total_rounds, r.phase, r.firm_count,
-         count(p.id)::int as human_players, r.updated_at
+         count(p.id)::int as human_players,
+         coalesce(max(p.last_seen_at), r.updated_at) as updated_at
   from public.rooms r
-  left join public.players p on p.room_id = r.id and not p.is_bot and not p.is_bankrupt
+  left join public.players p on p.room_id = r.id
+    and not p.is_bot and not p.is_bankrupt
+    and p.last_seen_at >= now() - interval '90 seconds'
   where r.is_public and r.phase <> 'finished'
   group by r.id
-  order by r.updated_at desc
+  having count(p.id) > 0
+  order by coalesce(max(p.last_seen_at), r.updated_at) desc
   limit 50;
 $$;
 revoke all on function public.list_public_rooms() from public;

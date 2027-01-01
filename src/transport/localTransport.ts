@@ -62,6 +62,10 @@ export function migrateGameState(raw: unknown): GameState | null {
 export class LocalTransport implements RoomTransport {
   private channel: BroadcastChannel | null = null;
 
+  async heartbeatRoom(_roomCode: string, _playerId: string): Promise<void> {
+    // Local rooms use BroadcastChannel and have no server presence record.
+  }
+
   async listPublicRooms(): Promise<PublicRoomSummary[]> {
     return [];
   }

@@ -141,7 +141,8 @@ Deno.serve(async (req: Request) => {
         mudaraba_fund_balance: p.mudarabaFundBalance,
         sadaqa_given: p.sadaqaGiven,
         trust_score: p.trustScore,
-        is_bankrupt: p.isBankrupt
+        is_bankrupt: p.isBankrupt,
+        last_seen_at: p.isBot ? null : new Date().toISOString()
       }));
       const { error: playersErr } = await admin.from('players').insert(playerRows);
       if (playersErr) {
@@ -184,6 +185,7 @@ Deno.serve(async (req: Request) => {
       'next_round',
       'restart_game',
       'leave_room',
+      'presence_heartbeat',
       'update_bot_decisions'
     ];
     if (!supportedActions.includes(action)) {
@@ -294,7 +296,8 @@ Deno.serve(async (req: Request) => {
             auth_user_id: authData.user.id,
             client_player_id: playerId,
             name: playerName.trim(),
-            is_bot: false
+            is_bot: false,
+            last_seen_at: new Date().toISOString()
           })
           .eq('room_id', room.id)
           .eq('client_player_id', botP.id)
@@ -337,6 +340,14 @@ Deno.serve(async (req: Request) => {
           });
         }
       }
+      const { error: joinPresenceError } = await admin
+        .from('players')
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq('room_id', room.id)
+        .eq('client_player_id', playerId)
+        .eq('auth_user_id', authData.user.id)
+        .eq('is_bot', false);
+      if (joinPresenceError) throw new Error(`Failed to record room join presence: ${joinPresenceError.message}`);
     } else {
       const { data: membership, error: membershipErr } = await admin
         .from('players')
@@ -360,7 +371,8 @@ Deno.serve(async (req: Request) => {
         action === 'sadaqa_submit' ||
         action === 'zakat_pay' ||
         action === 'mayor_policy' ||
-        action === 'leave_room'
+        action === 'leave_room' ||
+        action === 'presence_heartbeat'
           ? body.playerId
           : action === 'muhtasib_signal'
             ? body.reporterPlayerId
@@ -389,6 +401,35 @@ Deno.serve(async (req: Request) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       }
+    }
+
+    if (action === 'presence_heartbeat') {
+      const { playerId } = body as { playerId?: string };
+      if (!playerId || !(await isCallerPlayer(playerId))) {
+        return new Response(JSON.stringify({ error: 'Player identity does not match the session' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const { data: activePlayer, error: heartbeatError } = await admin
+        .from('players')
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq('room_id', room.id)
+        .eq('client_player_id', playerId)
+        .eq('auth_user_id', authData.user.id)
+        .eq('is_bot', false)
+        .select('id')
+        .maybeSingle();
+      if (heartbeatError) throw new Error(`Failed to update room presence: ${heartbeatError.message}`);
+      if (!activePlayer) {
+        return new Response(JSON.stringify({ error: 'Player is no longer active in this room' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
     }
 
     if (action === 'live_decision') {
@@ -917,9 +958,9 @@ Deno.serve(async (req: Request) => {
       gs = markRoomReadyForRestart(gs, playerId);
     } else if (action === 'leave_room') {
       const { playerId } = body as { playerId?: string };
-      if (gs.phase !== 'finished' || !playerId || !(await isCallerPlayer(playerId))) {
-        return new Response(JSON.stringify({ error: 'Invalid player or game is not finished' }), {
-          status: 409,
+      if (!playerId || !(await isCallerPlayer(playerId))) {
+        return new Response(JSON.stringify({ error: 'Invalid player or room membership' }), {
+          status: 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       }
@@ -969,7 +1010,7 @@ Deno.serve(async (req: Request) => {
       if (!playerId) throw new Error('Leaving player ID is missing.');
       const { data: releasedPlayer, error: leaveErr } = await admin
         .from('players')
-        .update({ auth_user_id: null, is_bot: true, is_host: false })
+        .update({ auth_user_id: null, is_bot: true, is_host: false, last_seen_at: null })
         .eq('room_id', room.id)
         .eq('client_player_id', playerId)
         .select('id')

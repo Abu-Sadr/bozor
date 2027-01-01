@@ -55,6 +55,7 @@ export type TransportMessage =
 
 export interface RoomTransport {
   listPublicRooms(): Promise<PublicRoomSummary[]>;
+  heartbeatRoom(roomCode: string, playerId: string): Promise<void>;
   createRoom(settings: RoomSettings, hostPlayerId: string, hostName: string, hostFirmName: string): Promise<GameState>;
   join(roomCode: string, playerId: string, playerName: string, firmName: string): Promise<GameState | null>;
   submitDecision(

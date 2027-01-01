@@ -24,6 +24,10 @@ export class RoomCreationError extends Error {
 }
 
 export class SupabaseTransport implements RoomTransport {
+  async heartbeatRoom(roomCode: string, playerId: string): Promise<void> {
+    await this.invoke('resolve-round', { action: 'presence_heartbeat', roomCode, playerId });
+  }
+
   async listPublicRooms(): Promise<PublicRoomSummary[]> {
     const { data, error } = await this.requireClient().rpc('list_public_rooms');
     if (error) throw new Error(`Unable to load public rooms: ${error.message}`);
