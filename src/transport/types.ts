@@ -18,6 +18,7 @@ export interface PublicRoomSummary {
   roomName: string;
   cityId: string;
   industryId: string;
+  caseId: string;
   currentRound: number;
   totalRounds: number;
   phase: string;

@@ -12,13 +12,13 @@ import { ensureAnonSession, getSupabaseClient } from './supabaseClient';
 import type { PublicRoomSummary, RoomTransport, TransportMessage } from './types';
 
 export class SupabaseFunctionError extends Error {
-  constructor(functionName: string, message: string, readonly status?: number) {
+  constructor(functionName: string, message: string, readonly status?: number, readonly detail = message) {
     super(`Supabase ${functionName} failed: ${message}`);
   }
 }
 
 export class RoomCreationError extends Error {
-  constructor(readonly stage: 'session' | 'state' | 'request', readonly status?: number) {
+  constructor(readonly stage: 'session' | 'state' | 'request', readonly status?: number, readonly nameRejected = false) {
     super('Online room creation failed at ' + stage);
   }
 }
@@ -32,13 +32,14 @@ export class SupabaseTransport implements RoomTransport {
       if (
         typeof row.room_code !== 'string' || typeof row.room_name !== 'string' ||
         typeof row.city_id !== 'string' || typeof row.industry_id !== 'string' ||
+        typeof row.case_id !== 'string' ||
         typeof row.current_round !== 'number' || typeof row.total_rounds !== 'number' ||
         typeof row.phase !== 'string' || typeof row.firm_count !== 'number' ||
         typeof row.human_players !== 'number' || typeof row.updated_at !== 'string'
       ) return [];
       return [{
         roomCode: row.room_code, roomName: row.room_name, cityId: row.city_id,
-        industryId: row.industry_id, currentRound: row.current_round,
+        industryId: row.industry_id, caseId: row.case_id, currentRound: row.current_round,
         totalRounds: row.total_rounds, phase: row.phase, firmCount: row.firm_count,
         humanPlayers: row.human_players, updatedAt: row.updated_at
       }];
@@ -60,7 +61,11 @@ export class SupabaseTransport implements RoomTransport {
     const { data, error } = await this.requireClient().functions.invoke<T>(functionName, { body });
     if (error) {
       const status = error.context instanceof Response ? error.context.status : undefined;
-      throw new SupabaseFunctionError(functionName, error.message, status);
+      let detail = error.message;
+      if (error.context instanceof Response) {
+        try { detail += ' ' + await error.context.clone().text(); } catch { /* response body is unavailable */ }
+      }
+      throw new SupabaseFunctionError(functionName, error.message, status, detail);
     }
     if (data === null) {
       throw new Error(`Supabase ${functionName} returned an empty response.`);
@@ -95,7 +100,8 @@ export class SupabaseTransport implements RoomTransport {
       if (!data.state) throw new RoomCreationError('request');
       return data.state;
     } catch (error) {
-      throw new RoomCreationError('request', error instanceof SupabaseFunctionError ? error.status : undefined);
+      const nameRejected = error instanceof SupabaseFunctionError && /prohibited_language|invalid_display_name/i.test(error.detail);
+      throw new RoomCreationError('request', error instanceof SupabaseFunctionError ? error.status : undefined, nameRejected);
     }
   }
 

@@ -22,6 +22,8 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
   const [nameError, setNameError] = useState(false);
+  const [nameResetNotice, setNameResetNotice] = useState(profile.nameResetReason === 'invalid');
+  const cancelEdit = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const games = mergeHistory(loadProfile().history, profile.history);
@@ -41,8 +43,9 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
       setDraftName(profile.name);
       setNameError(true);
     } else {
-      onChange({ ...profile, history: games, name: result.value });
+      onChange({ ...profile, history: games, name: result.value, nameResetReason: undefined });
       setNameError(false);
+      setNameResetNotice(false);
     }
     setEditingName(false);
   };
@@ -106,10 +109,10 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
               maxLength={24}
               aria-label={t.profile_name}
               onChange={(event) => setDraftName(event.target.value)}
-              onBlur={commitName}
+              onBlur={() => { if (cancelEdit.current) { cancelEdit.current = false; return; } commitName(); }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') commitName();
-                if (event.key === 'Escape') { setDraftName(profile.name); setNameError(false); setEditingName(false); }
+                if (event.key === 'Escape') { cancelEdit.current = true; setDraftName(profile.name); setNameError(false); setEditingName(false); }
               }}
               className="w-full min-h-[40px] rounded-xl border border-accent bg-surfaceAlt px-3 text-base font-bold text-textPrimary"
             />
@@ -128,7 +131,8 @@ export const ProfileCard: React.FC<{ profile: Profile; onChange: (p: Profile) =>
             </span>
             <span className="text-xs font-semibold text-textSecondary">{rankTitle}</span>
           </div>
-          {nameError && <p role="alert" className="mt-1 text-xs text-danger">{t.profile_name}: {t.lobby_request_failed}</p>}
+          {nameError && <p role="alert" className="mt-1 text-xs text-danger">{t.lobby_invalid_display_name}</p>}
+          {nameResetNotice && <p role="alert" className="mt-1 text-xs text-danger">{t.profile_name_reset}</p>}
           {certifiedEntrepreneur && (
             <div className="mt-1.5 inline-flex max-w-full items-center rounded-full border border-accent bg-surfaceAlt px-2.5 py-0.5 text-[11px] font-semibold text-textPrimary">
               <span className="truncate">{t.badge_certified}</span>

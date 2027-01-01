@@ -23,6 +23,7 @@ export interface Profile {
   name: string;
   avatar: string;
   history: GameRecord[];
+  nameResetReason?: 'invalid';
 }
 
 export type ProfileRankKey =
@@ -179,13 +180,22 @@ export function loadProfile(): Profile {
   const empty: Profile = { name: 'Игрок', avatar: '', history: [] };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Profile>;
-    return {
+    const validSavedName = typeof saved.name === 'string'
+      ? validateDisplayName(saved.name, { maxLength: 24, allowEmpty: false }).ok
+      : false;
+    const resetName = typeof saved.name === 'string' && saved.name.length > 0 && !validSavedName;
+    const loaded: Profile = {
       ...empty,
       ...saved,
-      name: typeof saved.name === 'string' && validateDisplayName(saved.name, { maxLength: 24, allowEmpty: false }).ok ? saved.name.trim() : empty.name,
+      name: typeof saved.name === 'string' && validSavedName ? saved.name.trim() : empty.name,
+      nameResetReason: resetName ? 'invalid' : undefined,
       avatar: typeof saved.avatar === 'string' && saved.avatar.startsWith('data:image/') ? saved.avatar : '',
       history: Array.isArray(saved.history) ? saved.history : []
     };
+    if (resetName) {
+      localStorage.setItem(KEY, JSON.stringify({ ...loaded, nameResetReason: undefined }));
+    }
+    return loaded;
   } catch {
     return empty;
   }

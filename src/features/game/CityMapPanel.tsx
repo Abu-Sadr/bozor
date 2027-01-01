@@ -4,6 +4,7 @@ import { getSeasonalMultiplier } from '../../engine/demand';
 import { formatUzs, formatUzsCompact } from '../../engine/format';
 import type { CityId, FirmState, GameState, Language, PlayerState } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
+import { getFirmDisplayName } from '../../utils/firmDisplayName';
 import type { DrawerTab } from './FirmDrawerModal';
 
 export interface CityFirmOfferInfo {
@@ -557,7 +558,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
           id: `price-${latestReport.round}-${firmReport.firmId}`,
           round: latestReport.round,
           label: t.game_map_price_change,
-          detail: `${owner?.name ?? firmReport.firmName} · ${firmReport.firmName}: ${formatUzs(firmReport.effectivePrice, lang)}`,
+          detail: `${owner?.name ?? firmReport.firmName}: ${formatUzs(firmReport.effectivePrice, lang)}`,
           tone: 'text-accent'
         });
       }
@@ -566,7 +567,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
           id: `shortage-${latestReport.round}-${firmReport.firmId}`,
           round: latestReport.round,
           label: t.game_map_shortage,
-          detail: `${firmReport.firmName}: ${firmReport.unmetDemand} ${t.common_units}`,
+          detail: `${getFirmDisplayName(gameState.firms.find((item) => item.id === firmReport.firmId) ?? { name: firmReport.firmName, ownerId: '', isBot: true }, gameState.players)}: ${firmReport.unmetDemand} ${t.common_units}`,
           tone: 'text-danger'
         });
       }
@@ -591,7 +592,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
         id: `current-price-${gameState.currentRound}-${offer.firm.id}`,
         round: gameState.currentRound,
         label: t.game_map_price_change,
-        detail: `${offer.owner?.name ?? offer.firm.name} · ${offer.firm.name}: ${formatUzs(offer.effectivePrice, lang)}`,
+        detail: `${getFirmDisplayName(offer.firm, gameState.players)}: ${formatUzs(offer.effectivePrice, lang)}`,
         tone: 'text-accent'
       });
     }
@@ -600,7 +601,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
         id: `current-shortage-${gameState.currentRound}-${offer.firm.id}`,
         round: gameState.currentRound,
         label: t.game_map_shortage,
-        detail: offer.firm.name,
+        detail: getFirmDisplayName(offer.firm, gameState.players),
         tone: 'text-danger'
       });
     }
@@ -959,7 +960,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
                     setSelectedMapFirmId(offer.firm.id);
                   }
                 }}
-                aria-label={`${offer.firm.name}, ${isBankrupt ? t.game_map_bankrupt : formatUzs(offer.effectivePrice, lang)}`}
+                aria-label={`${getFirmDisplayName(offer.firm, gameState.players)}, ${isBankrupt ? t.game_map_bankrupt : formatUzs(offer.effectivePrice, lang)}`}
                 style={{ left: `${leftPct}%`, top: `${topPct}%` }}
                 className={`firm-map-card absolute -translate-x-1/2 -translate-y-1/4 min-h-[44px] w-[124px] rounded-lg border px-1.5 py-1 text-left shadow-sm backdrop-blur-[1px] transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
                   isSelected
@@ -972,7 +973,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate text-[10px] font-bold">{offer.firm.name}</span>
+                  <span className="truncate text-[10px] font-bold">{getFirmDisplayName(offer.firm, gameState.players)}</span>
                   {offer.isOwn && (
                     <span className="shrink-0 rounded bg-accent/15 px-1 text-[8px] font-bold text-accent">
                       {t.common_you_tag}
@@ -1021,7 +1022,7 @@ export const CityMapPanel: React.FC<CityMapPanelProps> = ({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <strong className="text-sm">{selectedOffer.firm.name}</strong>
+                <strong className="text-sm">{getFirmDisplayName(selectedOffer.firm, gameState.players)}</strong>
                 {selectedOffer.isOwn && (
                   <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">
                     {t.game_map_own_firm}

@@ -25,6 +25,7 @@ import type { FirmDecision } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { playSfx } from '../../utils/sfx';
+import { getFirmDisplayName } from '../../utils/firmDisplayName';
 import { CityMapPanel, type CityFirmOfferInfo } from './CityMapPanel';
 import { FirmDrawerModal, type DrawerTab } from './FirmDrawerModal';
 import { LiveMarketChart, type LiveMarketTick } from './LiveMarketChart';
@@ -672,7 +673,7 @@ export const GameRoomPage: React.FC = () => {
               return (
                 <div key={off.id} className="p-3 rounded-xl bg-surfaceAlt border border-border text-xs space-y-2">
                   <div className="flex flex-wrap justify-between gap-2">
-                    <span className="font-bold">{off.kind.toUpperCase()}: {fromFirm?.name} → {toFirm?.name}</span>
+                    <span className="font-bold">{off.kind.toUpperCase()}: {fromFirm ? getFirmDisplayName(fromFirm, gameState.players) : '—'} → {toFirm ? getFirmDisplayName(toFirm, gameState.players) : '—'}</span>
                     <span className="uppercase font-semibold text-accent">{off.status}</span>
                   </div>
                   {off.buyoutPrice && <div>{t.drawer_buyout_price}: {formatUzs(off.buyoutPrice, lang)}</div>}
@@ -724,7 +725,7 @@ export const GameRoomPage: React.FC = () => {
 
           <div className={`lg:col-span-4 space-y-3 ${mobileMarketPanel === 'controls' ? 'block' : 'hidden'} lg:block`}>
             <div className="bg-surface border border-border rounded-2xl p-4 space-y-2">
-              <div className="font-bold text-sm text-accent">{myFirm.name}</div>
+              <div className="font-bold text-sm text-accent">{getFirmDisplayName(myFirm, gameState.players)}</div>
               <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_firm_cash}</span><strong>{formatUzs(myFirm.cash, lang)}</strong></div>
               <div className="flex justify-between text-xs"><span className="text-textSecondary">{gameState.phase === 'consumer' ? t.game_planned_stock : t.game_inventory}</span><strong>{formatUnits(gameState.phase === 'consumer' ? ownProjectedStock : myFirm.inventory, lang)} {t.common_units}</strong></div>
               <div className="flex justify-between text-xs"><span className="text-textSecondary">{t.game_capacity}</span><strong>{formatUnits(effectiveCapacity, lang)} {t.common_units}</strong></div>
@@ -910,7 +911,10 @@ export const GameRoomPage: React.FC = () => {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={latestReport.firmReports}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                  <XAxis dataKey="firmName" tick={{ fontSize: 10 }} />
+                  <XAxis dataKey="firmName" tick={{ fontSize: 10 }} tickFormatter={(name) => {
+                    const firm = gameState.firms.find((item) => item.name === name);
+                    return firm ? getFirmDisplayName(firm, gameState.players) : name;
+                  }} />
                   <YAxis tick={{ fontSize: 10 }} width={60} tickFormatter={(v) => formatUzsCompact(Number(v), lang)} />
                   <Tooltip formatter={(val) => formatUzs(Number(val), lang)} />
                   <Bar dataKey="revenue" name={t.game_rep_rev} fill="#0f766e" radius={[4, 4, 0, 0]} />
@@ -925,11 +929,13 @@ export const GameRoomPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {latestReport.firmReports.map((fr) => {
                 const isMine = fr.firmId === myFirm.id;
+                const firm = gameState.firms.find((item) => item.id === fr.firmId);
+                const displayName = firm ? getFirmDisplayName(firm, gameState.players) : fr.firmName;
                 const totalCosts = fr.rawMaterialCost + fr.fixedCost + fr.advertisingCost + fr.storageCost;
                 return (
                   <div key={fr.firmId} className={`p-4 rounded-2xl border space-y-2 text-xs ${isMine ? 'border-accent bg-surface ring-2 ring-accent/20' : 'border-border bg-surface'}`}>
                     <div className="flex justify-between items-center">
-                      <span className="font-bold text-sm">{fr.firmName} {isMine && `(${t.common_you_tag})`}</span>
+                      <span className="font-bold text-sm">{displayName} {isMine && `(${t.common_you_tag})`}</span>
                       <span className="font-semibold text-accent">{formatUzs(fr.effectivePrice, lang)}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">

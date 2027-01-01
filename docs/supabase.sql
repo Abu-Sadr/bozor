@@ -42,6 +42,105 @@ drop trigger if exists rooms_touch_updated_at on public.rooms;
 create trigger rooms_touch_updated_at before update on public.rooms
 for each row execute function public.touch_room_updated_at();
 
+-- Defense in depth for names and private messages. The browser runs the same
+-- checks, while these triggers also protect direct PostgREST/API writes.
+create or replace function public.has_prohibited_text(input_text text)
+returns boolean language plpgsql immutable strict set search_path = public
+as $$
+declare
+  normalized text;
+  source_normalized text;
+  compact text;
+  term text;
+  terms text[] := array[
+    'бля', 'хуй', 'пизд', 'еба', 'ебл', 'сука', 'мудак', 'гандон', 'долбо',
+    'ахмок', 'харомзода', 'сик', 'фохиш', 'ahmoq', 'haromzoda', 'sik', 'fohish', 'jalab',
+    'fuck', 'shit', 'bitch', 'cunt', 'dick', 'asshole'
+  ];
+begin
+  normalized := replace(replace(replace(normalize(input_text, NFKC), chr(8203), ''), chr(8204), ''), chr(8205), '');
+  normalized := replace(normalized, chr(65279), '');
+  normalized := lower(normalized);
+  normalized := regexp_replace(normalized, '[‘’ʻʼ`´]', '', 'g');
+  normalized := replace(normalized, '０', 'o');
+  normalized := replace(normalized, '３', 'e');
+  normalized := replace(normalized, '１', 'i');
+  normalized := replace(normalized, '！', 'i');
+  normalized := replace(normalized, '＠', 'a');
+  normalized := replace(normalized, '＄', 's');
+  normalized := replace(normalized, '0', 'o');
+  normalized := replace(normalized, '3', 'e');
+  normalized := replace(normalized, '1', 'i');
+  normalized := replace(normalized, '!', 'i');
+  normalized := replace(normalized, '@', 'a');
+  normalized := replace(normalized, '$', 's');
+  normalized := translate(normalized, 'аеорсхуkmнв', 'aeopcxykmhb');
+  normalized := regexp_replace(normalized, '(^|[^[:alnum:]])scunthorpe([^[:alnum:]]|$)', ' ', 'g');
+  source_normalized := normalized;
+  normalized := regexp_replace(normalized, '[[:space:]._/-]+', '', 'g');
+  normalized := regexp_replace(normalized, '(.)\1{2,}', '\1\1', 'g');
+  compact := normalized;
+  foreach term in array terms loop
+    term := translate(term, 'аеорсхуkmнв', 'aeopcxykmhb');
+    if length(term) <= 3 then
+      if source_normalized ~ ('(^|[^[:alnum:]])' || term || '($|[^[:alnum:]])') then return true; end if;
+    elsif position(term in compact) > 0 then
+      return true;
+    end if;
+  end loop;
+  return false;
+end;
+$$;
+
+create or replace function public.validate_public_name(input_name text, maximum_length int)
+returns void language plpgsql immutable set search_path = public
+as $$
+declare
+  cleaned text := btrim(coalesce(input_name, ''));
+begin
+  if char_length(cleaned) < 2 or char_length(cleaned) > maximum_length
+     or char_length(regexp_replace(cleaned, '[^[:alnum:]]', '', 'g')) < 2 then
+    raise exception using errcode = '22023', message = 'invalid_display_name';
+  end if;
+  if public.has_prohibited_text(cleaned) then
+    raise exception using errcode = '22023', message = 'prohibited_language';
+  end if;
+end;
+$$;
+
+create or replace function public.validate_room_and_player_names()
+returns trigger language plpgsql set search_path = public
+as $$
+begin
+  if tg_table_name = 'rooms' then
+    new.room_name := btrim(new.room_name);
+    perform public.validate_public_name(new.room_name, 40);
+  elsif tg_table_name = 'players' then
+    new.name := btrim(new.name);
+    perform public.validate_public_name(new.name, 24);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists rooms_validate_public_name on public.rooms;
+create trigger rooms_validate_public_name before insert or update of room_name on public.rooms
+for each row execute function public.validate_room_and_player_names();
+
+create or replace function public.validate_direct_message_body()
+returns trigger language plpgsql set search_path = public
+as $$
+begin
+  new.body := btrim(new.body);
+  if char_length(btrim(coalesce(new.body, ''))) < 1 or char_length(new.body) > 300 then
+    raise exception using errcode = '22023', message = 'invalid_message_length';
+  end if;
+  if public.has_prohibited_text(new.body) then
+    raise exception using errcode = '22023', message = 'prohibited_language';
+  end if;
+  return new;
+end;
+$$;
+
 alter table public.rooms
   add column if not exists state_version int not null default 0;
 
@@ -154,6 +253,13 @@ alter table public.direct_messages
   add column if not exists client_message_id text,
   add column if not exists sender_client_id text,
   add column if not exists recipient_client_id text;
+
+drop trigger if exists players_validate_public_name on public.players;
+create trigger players_validate_public_name before insert or update of name on public.players
+for each row execute function public.validate_room_and_player_names();
+drop trigger if exists direct_messages_validate_body on public.direct_messages;
+create trigger direct_messages_validate_body before insert or update of body on public.direct_messages
+for each row execute function public.validate_direct_message_body();
 
 create unique index if not exists direct_messages_room_client_id
   on public.direct_messages (room_id, client_message_id);
@@ -316,17 +422,17 @@ create policy "rooms_select_member" on public.rooms
 -- Public lobby metadata only; room state and player identities stay private.
 create or replace function public.list_public_rooms()
 returns table (
-  room_code text, room_name text, city_id text, industry_id text,
+  room_code text, room_name text, city_id text, industry_id text, case_id text,
   current_round int, total_rounds int, phase text, firm_count int,
   human_players int, updated_at timestamptz
 )
 language sql stable security definer set search_path = public
 as $$
-  select r.room_code, r.room_name, r.city_id, r.industry_id,
+  select r.room_code, r.room_name, r.city_id, r.industry_id, r.case_id,
          r.current_round, r.total_rounds, r.phase, r.firm_count,
          count(p.id)::int as human_players, r.updated_at
   from public.rooms r
-  left join public.players p on p.room_id = r.id and not p.is_bot
+  left join public.players p on p.room_id = r.id and not p.is_bot and not p.is_bankrupt
   where r.is_public and r.phase <> 'finished'
   group by r.id
   order by r.updated_at desc

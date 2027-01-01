@@ -18,6 +18,7 @@ import { isRoundTimerExpired } from '../engine/timer';
 import { normalizeRoomTiming } from '../engine/constants';
 import { assertLedgerBalanced, createLedgerTx } from '../engine/ledger';
 import { containsProhibitedDealTerms } from '../engine/dealProposals';
+import { validateChatMessage } from '../utils/nameFilter';
 import {
   evaluateBotDealResponse,
   executeBuyoutDeal,
@@ -321,7 +322,7 @@ interface AppStoreState {
   restartGame: () => void;
   leaveRoom: () => Promise<void>;
 
-  sendDirectMessage: (recipientId: string, text: string) => void;
+  sendDirectMessage: (recipientId: string, text: string) => Promise<boolean>;
   sendDealOffer: (params: {
     kind: DealOfferKind;
     toPlayerId: string;
@@ -1266,14 +1267,15 @@ export const useAppStore = create<AppStoreState>()(
         exitLocally();
       },
 
-      sendDirectMessage: (recipientId, text) => {
+      sendDirectMessage: async (recipientId, text) => {
         const gs = get().gameState;
         const pid = get().localPlayerId;
         const trimmed = text.trim();
-        if (!gs || !trimmed) return;
+        if (!gs || !trimmed) return false;
+        if (!validateChatMessage(trimmed, { maxLength: 200 }).ok) return false;
         const me = gs.players.find((p) => p.id === pid);
         const recipient = gs.players.find((player) => player.id === recipientId);
-        if (!me || !recipient || me.id === recipient.id || trimmed.length > 300) return;
+        if (!me || !recipient || me.id === recipient.id || trimmed.length > 300) return false;
 
         const message: DirectMessage = {
           id: nextUid('dm'),
@@ -1286,7 +1288,22 @@ export const useAppStore = create<AppStoreState>()(
         };
 
         const transport = getActiveTransport(get().onlineMode);
-        if ((get().onlineMode && isSupabaseConfigured) || !me.isHost) {
+        if (get().onlineMode && isSupabaseConfigured) {
+          try {
+            await transport.sendDirectMessage(gs.settings.roomCode, message);
+            set((current) => {
+              const currentState = current.gameState;
+              if (!currentState || currentState.settings.roomCode !== gs.settings.roomCode ||
+                  (currentState.directMessages ?? []).some((item) => item.id === message.id)) return {};
+              return { gameState: { ...currentState, directMessages: [...(currentState.directMessages ?? []), message] } };
+            });
+            return true;
+          } catch {
+            set({ lastActionError: 'online_action_failed' });
+            return false;
+          }
+        }
+        if (!me.isHost) {
           reportRemoteFailure(
             transport.sendDirectMessage(gs.settings.roomCode, message),
             () => set({ lastActionError: 'online_action_failed' })
@@ -1297,7 +1314,7 @@ export const useAppStore = create<AppStoreState>()(
               directMessages: [...(gs.directMessages ?? []), message]
             }
           });
-          return;
+          return true;
         }
 
         const list = [...(gs.directMessages ?? []), message];
@@ -1315,6 +1332,7 @@ export const useAppStore = create<AppStoreState>()(
         const updated: GameState = { ...gs, directMessages: list };
         set({ gameState: updated });
         localTransport.broadcastState(updated);
+        return true;
       },
 
       sendDealOffer: (params) => {

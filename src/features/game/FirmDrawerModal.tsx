@@ -16,6 +16,8 @@ import type { FirmDealProposalKind } from '../../engine/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAppStore } from '../../store/useAppStore';
 import { playSfx } from '../../utils/sfx';
+import { validateChatMessage } from '../../utils/nameFilter';
+import { getFirmDisplayName } from '../../utils/firmDisplayName';
 
 export type DrawerTab =
   | 'buy'
@@ -60,6 +62,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
   const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [buyQty, setBuyQty] = useState(1);
   const [chatInput, setChatInput] = useState('');
+  const [chatValidationError, setChatValidationError] = useState(false);
   const [mushSharePct, setMushSharePct] = useState(50);
   const [managerIsMe, setManagerIsMe] = useState(true);
   const [buyoutPrice, setBuyoutPrice] = useState(25_000_000);
@@ -128,7 +131,8 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
 
   if (!firmId || !gameState || !targetFirm || !me) return null;
 
-  const monogram = targetFirm.name.replace(/[^A-Za-zА-Яа-я0-9]/g, '').slice(0, 2).toUpperCase() || 'BZ';
+  const targetDisplayName = getFirmDisplayName(targetFirm, gameState.players);
+  const monogram = targetDisplayName.replace(/[^A-Za-zА-Яа-я0-9]/g, '').slice(0, 2).toUpperCase() || 'BZ';
   const safePrice = Math.max(1, effectivePrice);
   const targetActive = targetFirm.status === 'active';
   const maxBuyable = targetActive
@@ -145,9 +149,9 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
               {monogram}
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-sm truncate">{targetFirm.name}</div>
+              <div className="font-bold text-sm truncate">{targetDisplayName}</div>
               <div className="text-[11px] text-textSecondary truncate">
-                {targetOwner?.name ?? '—'} · {t.game_trust_score}: {targetOwner?.trustScore ?? 100}
+                {targetDisplayName} · {t.game_trust_score}: {targetOwner?.trustScore ?? 100}
               </div>
             </div>
           </div>
@@ -330,24 +334,34 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                     <input
                       type="text"
                       value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
+                      onChange={(e) => { setChatInput(e.target.value); setChatValidationError(false); }}
                       placeholder={t.drawer_chat_placeholder}
                       maxLength={200}
                       className="flex-1 min-h-[45px] px-3 rounded-xl border border-border bg-surface text-xs"
                     />
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         if (!chatInput.trim()) return;
+                        if (!validateChatMessage(chatInput, { maxLength: 200 }).ok) {
+                          setChatValidationError(true);
+                          return;
+                        }
                         playSfx('click', sfxEnabled);
-                        sendDirectMessage(targetOwner.id, chatInput);
-                        setChatInput('');
+                        const sent = await sendDirectMessage(targetOwner.id, chatInput);
+                        if (sent) {
+                          setChatInput('');
+                          setChatValidationError(false);
+                        } else {
+                          setChatValidationError(true);
+                        }
                       }}
                       className="touch-target px-4 rounded-xl bg-accent text-accentText text-xs font-semibold"
                     >
                       {t.drawer_chat_send}
                     </button>
                   </div>
+                  {chatValidationError && <p role="alert" className="text-xs text-danger">{t.chat_prohibited_message}</p>}
                 </div>
               )}
 
@@ -629,7 +643,7 @@ export const FirmDrawerModal: React.FC<FirmDrawerModalProps> = ({
                           )}
                           <p className="text-textSecondary">
                             {incoming
-                              ? `${t.drawer_deal_from}: ${fromFirm?.name ?? '—'}`
+                              ? `${t.drawer_deal_from}: ${fromFirm ? getFirmDisplayName(fromFirm, gameState.players) : '—'}`
                               : t.drawer_deal_outgoing}
                           </p>
                           {incoming && proposal.status === 'pending' && (
