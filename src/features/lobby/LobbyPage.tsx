@@ -108,6 +108,20 @@ export const LobbyPage: React.FC = () => {
     };
   }, [showJoin, onlineMode]);
 
+  useEffect(() => {
+    if (!showJoin) return;
+    const priorOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowJoin(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = priorOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showJoin]);
+
   const handleSelectCase = (id: CaseId) => {
     const preset = LOBBY_CASES[id];
     setCaseId(id);
@@ -489,11 +503,19 @@ export const LobbyPage: React.FC = () => {
         {t.lobby_create_btn}
       </button>
       </>}
-      {showJoin && <>
-      <button type="button" onClick={() => { setShowJoin(false); window.scrollTo(0, 0); }}
-        className="touch-target rounded-xl border border-border bg-surface px-4 text-sm font-semibold">
-        ← {t.lobby_back}
-      </button>
+      {showJoin && <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+        onClick={() => setShowJoin(false)}>
+      <div role="dialog" aria-modal="true" aria-labelledby="room-browser-title"
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-border bg-surface shadow-2xl sm:rounded-3xl">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+          <h2 id="room-browser-title" className="text-base font-bold text-textPrimary">{t.lobby_public_rooms}</h2>
+          <button type="button" aria-label={t.lobby_back} onClick={() => setShowJoin(false)}
+            className="touch-target flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-surfaceAlt text-xl text-textPrimary">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
       <form
         onSubmit={handleJoin}
         className="bg-surface border border-border rounded-2xl p-4 space-y-3"
@@ -536,8 +558,7 @@ export const LobbyPage: React.FC = () => {
           </p>
         )}
       </form>
-      {onlineMode && isSupabaseConfigured && <section className="bg-surface border border-border rounded-2xl p-4 space-y-3" aria-labelledby="public-rooms-heading">
-        <h2 id="public-rooms-heading" className="font-bold">{t.lobby_public_rooms}</h2>
+      {onlineMode && isSupabaseConfigured && <section className="bg-surface border border-border rounded-2xl p-4 space-y-3">
         {roomsError && <p role="alert" className="text-sm text-danger">{t.lobby_request_failed}</p>}
         {!roomsError && publicRooms.length === 0 && <p className="text-sm text-textSecondary">
           {roomsLoading ? t.lobby_working : t.lobby_no_public_rooms}
@@ -579,7 +600,9 @@ export const LobbyPage: React.FC = () => {
         <button type="button" onClick={() => { setShowJoin(false); setShowCreate(true); window.scrollTo(0, 0); }}
           className="ml-2 min-h-[44px] rounded-xl border border-accent px-4 font-semibold text-accent">{t.lobby_create_btn}</button>
       </div>}
-      </>}
+        </div>
+      </div>
+      </div>}
     </div>
   );
 };
